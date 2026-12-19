@@ -1,364 +1,157 @@
-import React, { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useCallback, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Activity, Building2, LayoutDashboard, MessagesSquare, Package, RefreshCw, Users } from 'lucide-react'
+import { errorMessage, getChannels, getMyOrders, getOrgStats, getTeam, getTeams, openDirect } from '../api/client'
 import { useAuth } from '../context/AuthContext'
-import {
-  getMyOrders, createOrder, addOrderUpdate, updateOrderStatus,
-  type Order, type OrderStatus
-} from '../api/client'
-import {
-  Package, Plus, RefreshCw, Copy, Check, ChevronDown, ChevronUp,
-  LogOut, X, Send
-} from 'lucide-react'
-import Logo from '../components/Logo'
+import { useToast } from '../components/Toast'
+import AppShell, { type NavItem, type Range } from '../components/AppShell'
+import BentoStage, { type PanelSpec } from '../components/BentoStage'
+import { canManageTeam } from '../lib/roles'
+import { isOverdue } from '../lib/format'
+import OrdersTab from './org/OrdersTab'
+import TeamTab from './org/TeamTab'
+import ActivityTab from './org/ActivityTab'
+import CompanyTab from './org/CompanyTab'
+import ChatTab, { CHANNELS_KEY } from './org/ChatTab'
+import { overviewPanels } from './org/overviewPanels'
+import { ActivitySummary, CompanySummary, orderStatPanels, teamStatPanels } from './org/pagePanels'
 
-const STATUS_LABELS: Record<OrderStatus, string> = {
-  PENDING: 'Pending',
-  IN_TRANSIT: 'In Transit',
-  OUT_FOR_DELIVERY: 'Out for Delivery',
-  DELIVERED: 'Delivered',
-  CANCELLED: 'Cancelled',
-}
-
-const STATUS_COLORS: Record<OrderStatus, string> = {
-  PENDING: 'bg-yellow-100 text-yellow-800',
-  IN_TRANSIT: 'bg-blue-100 text-blue-800',
-  OUT_FOR_DELIVERY: 'bg-purple-100 text-purple-800',
-  DELIVERED: 'bg-green-100 text-green-800',
-  CANCELLED: 'bg-red-100 text-red-800',
-}
-
-type Modal = 'create' | 'update' | null
+type Tab = 'overview' | 'orders' | 'team' | 'chat' | 'activity' | 'company'
 
 export default function OrgDashboard() {
-  const { orgName, logout } = useAuth()
-  const navigate = useNavigate()
+  const { orgName, role, username, hasFeature } = useAuth()
+  const qc = useQueryClient()
+  const toast = useToast()
+  const [params, setParams] = useSearchParams()
+  const [range, setRange] = useState<Range>(14)
+  const isDriver = role === 'DRIVER'
+  const chatOn = hasFeature('CHAT')
+  const teamsOn = hasFeature('TEAMS')
+  const analyticsOn = hasFeature('ANALYTICS')
 
-  const [orders, setOrders] = useState<Order[]>([])
-  const [loading, setLoading] = useState(true)
-  const [modal, setModal] = useState<Modal>(null)
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
-  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const home: Tab = analyticsOn ? 'overview' : 'orders'
+  const requested = (params.get('tab') as Tab) || home
+  const allowed: Tab[] = [...(analyticsOn ? ['overview' as const] : []), 'orders', 'team', ...(chatOn ? ['chat' as const] : []), 'activity', 'company']
+  const tab = allowed.includes(requested) ? requested : home
 
-  // Create order form
-  const [form, setForm] = useState({
-    customerName: '', customerPhone: '', origin: '', destination: '', description: ''
-  })
-  const [creating, setCreating] = useState(false)
-  const [newTracking, setNewTracking] = useState<string | null>(null)
+  const peopleQ = useQuery({ queryKey: ['org', 'team'], queryFn: getTeam })
+  const teamsQ = useQuery({ queryKey: ['org', 'teams'], queryFn: getTeams, enabled: teamsOn })
+  const channelsQ = useQuery({ queryKey: CHANNELS_KEY, queryFn: getChannels, refetchInterval: 15_000, enabled: chatOn })
+  const statsQ = useQuery({ queryKey: ['org', 'stats'], queryFn: getOrgStats, refetchInterval: 60_000 })
+  const ordersQ = useQuery({ queryKey: ['org', 'orders'], queryFn: () => getMyOrders(), refetchInterval: 60_000 })
+  const people = peopleQ.data ?? []
+  const teams = teamsOn ? teamsQ.data ?? [] : []
+  const myId = people.find((e) => e.username === username)?.id
+  const unread = (channelsQ.data ?? []).reduce((n, c) => n + c.unread, 0)
 
-  // Update form
-  const [updateMsg, setUpdateMsg] = useState('')
-  const [updateLoc, setUpdateLoc] = useState('')
-  const [updateStatus, setUpdateStatusVal] = useState<OrderStatus>('IN_TRANSIT')
-  const [submitting, setSubmitting] = useState(false)
+  // "N things need you today": real counts only.
+  const late = (ordersQ.data ?? []).filter((o) => isOverdue(o.estimatedDelivery, o.status)).length
+  const unassigned = isDriver ? 0 : statsQ.data?.unassignedActive ?? 0
+  const needs = late + unassigned + unread
+  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
+  const needsText = needs === 0 ? 'all caught up' : `${needs} ${needs === 1 ? 'thing needs' : 'things need'} you today`
+  const hour = new Date().getHours()
+  const greet = `${hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'}, ${(people.find((e) => e.id === myId)?.fullName ?? username ?? '').split(' ')[0]}`
 
-  const loadOrders = async () => {
-    setLoading(true)
+  const nav: NavItem<Tab>[] = [
+    ...(analyticsOn ? [{ id: 'overview' as const, label: 'Overview', icon: LayoutDashboard, section: 'Workspace' }] : []),
+    { id: 'orders', label: isDriver ? 'My deliveries' : 'Orders', icon: Package, badge: unassigned || undefined, section: 'Workspace' },
+    ...(chatOn ? [{ id: 'chat' as const, label: 'Messages', icon: MessagesSquare, badge: unread || undefined, section: 'Workspace' }] : []),
+    { id: 'activity', label: 'Activity', icon: Activity, section: 'Workspace' },
+    { id: 'team', label: 'Team', icon: Users, section: 'Company' },
+    { id: 'company', label: 'Company', icon: Building2, section: 'Company' },
+  ]
+  const titles: Record<Tab, string> = {
+    overview: greet, orders: isDriver ? 'My deliveries' : 'Orders', team: 'Team', chat: 'Messages', activity: 'Activity', company: 'Company',
+  }
+  const subtitles: Record<Tab, string> = {
+    overview: `${today} · ${needsText}`,
+    orders: late ? `${late} running late · ${today}` : today,
+    team: `${people.filter((e) => e.active).length} active people${teamsOn ? ` · ${teams.length} teams` : ''}`,
+    chat: unread ? `${unread} unread` : 'Only your company can see these conversations',
+    activity: 'Every update your team posts, newest first',
+    company: orgName ?? '',
+  }
+
+  const go = useCallback((t: Tab, extra?: Record<string, string>) => setParams(t === home && !extra ? {} : { tab: t, ...extra }), [setParams, home])
+
+  const messagePerson = async (userId: string) => {
     try {
-      setOrders(await getMyOrders())
-    } finally {
-      setLoading(false)
+      const ch = await openDirect(userId)
+      await qc.invalidateQueries({ queryKey: CHANNELS_KEY })
+      go('chat', { channel: ch.id })
+    } catch (e) {
+      toast(errorMessage(e), 'error')
     }
   }
 
-  useEffect(() => { loadOrders() }, [])
+  const openTeamChat = async (teamId: string) => {
+    const channels = await qc.fetchQuery({ queryKey: CHANNELS_KEY, queryFn: getChannels })
+    const ch = channels.find((c) => c.teamId === teamId)
+    if (ch) go('chat', { channel: ch.id })
+    else toast("You're not in this team's chat", 'error')
+  }
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setCreating(true)
-    try {
-      const order = await createOrder({
-        customerName: form.customerName,
-        customerPhone: form.customerPhone || undefined,
-        origin: form.origin,
-        destination: form.destination,
-        description: form.description || undefined,
-      })
-      setNewTracking(order.trackingNumber)
-      await loadOrders()
-      setForm({ customerName: '', customerPhone: '', origin: '', destination: '', description: '' })
-    } finally {
-      setCreating(false)
+  const panels: PanelSpec[] = (() => {
+    switch (tab) {
+      case 'overview':
+        return overviewPanels(range, { chatOn, goOrders: (p) => go('orders', { tab: 'orders', ...p }) })
+      case 'orders':
+        return [
+          ...orderStatPanels(range, analyticsOn),
+          { id: 'orders-list', span: { lg: 12, md: 2 }, hover: false, content: <OrdersTab team={people} teams={teams} myId={myId} /> },
+        ]
+      case 'chat':
+        return [{ id: 'chat', span: { lg: 12, md: 2 }, hover: false, className: 'h-[calc(100vh-130px)] min-h-[520px]', content: <ChatTab team={people} myId={myId} /> }]
+      case 'activity':
+        return [
+          { id: 'feed', span: { lg: 8, md: 2 }, hover: false, content: <div className="p-4 sm:p-5"><ActivityTab /></div> },
+          { id: 'summary', span: { lg: 4, md: 2 }, content: <ActivitySummary /> },
+        ]
+      case 'team':
+        return [
+          ...teamStatPanels(people),
+          {
+            id: 'people', span: { lg: 12, md: 2 }, hover: false, content: (
+              <TeamTab
+                team={people} teams={teams} teamsEnabled={teamsOn} chatEnabled={chatOn}
+                teamsLoading={teamsQ.isLoading} teamsError={teamsQ.error} loading={peopleQ.isLoading} error={peopleQ.error}
+                canManage={canManageTeam(role)} myId={myId}
+                onViewOrders={isDriver ? undefined : (id) => go('orders', { tab: 'orders', assignee: id })}
+                onViewTeamOrders={isDriver ? undefined : (id) => go('orders', { tab: 'orders', team: id })}
+                onMessage={chatOn ? messagePerson : undefined}
+                onOpenChat={openTeamChat}
+              />
+            ),
+          },
+        ]
+      case 'company':
+        return [
+          { id: 'company-form', span: { lg: 8, md: 2 }, hover: false, content: <div className="p-4 sm:p-5"><CompanyTab canManage={canManageTeam(role)} /></div> },
+          { id: 'company-summary', span: { lg: 4, md: 2 }, content: <CompanySummary /> },
+        ]
     }
-  }
-
-  const handleAddUpdate = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!selectedOrder || !updateMsg.trim()) return
-    setSubmitting(true)
-    try {
-      await addOrderUpdate(selectedOrder.id, updateMsg, updateLoc || undefined)
-      await updateOrderStatus(selectedOrder.id, updateStatus)
-      await loadOrders()
-      setUpdateMsg('')
-      setUpdateLoc('')
-      setModal(null)
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  const copyTracking = (tracking: string) => {
-    navigator.clipboard.writeText(tracking)
-    setCopiedId(tracking)
-    setTimeout(() => setCopiedId(null), 2000)
-  }
-
-  const copyLink = (tracking: string) => {
-    const url = `${window.location.origin}/track/${tracking}`
-    navigator.clipboard.writeText(url)
-    setCopiedId(`link-${tracking}`)
-    setTimeout(() => setCopiedId(null), 2000)
-  }
+  })()
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Nav */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
-        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
-          <Logo size="md" subtitle={orgName || 'Organization Portal'} />
-          <div className="flex items-center gap-3">
-            <button onClick={loadOrders} className="p-2 text-slate-500 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors">
-              <RefreshCw className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => { setModal('create'); setNewTracking(null) }}
-              className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-blue-700 transition-colors"
-            >
-              <Plus className="w-4 h-4" /> New Order
-            </button>
-            <button onClick={() => { logout(); navigate('/login') }} className="p-2 text-slate-500 hover:text-red-500 rounded-lg hover:bg-slate-100 transition-colors">
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-5xl mx-auto px-4 py-8">
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-slate-800">Your Orders</h2>
-          <span className="text-sm text-slate-500">{orders.length} orders</span>
-        </div>
-
-        {loading ? (
-          <div className="text-center py-16 text-slate-400">Loading…</div>
-        ) : orders.length === 0 ? (
-          <div className="text-center py-16 text-slate-400">
-            <Package className="w-12 h-12 mx-auto mb-3 opacity-30" />
-            <p>No orders yet. Create your first order!</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {orders.map(order => (
-              <div key={order.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                <div className="flex items-center gap-4 p-4">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="font-mono text-sm font-bold text-blue-600">{order.trackingNumber}</span>
-                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COLORS[order.status]}`}>
-                        {STATUS_LABELS[order.status]}
-                      </span>
-                    </div>
-                    <p className="text-sm font-medium text-slate-800 truncate">{order.customerName}</p>
-                    <p className="text-xs text-slate-500 truncate">{order.origin} → {order.destination}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => copyTracking(order.trackingNumber)}
-                      title="Copy tracking number"
-                      className="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors"
-                    >
-                      {copiedId === order.trackingNumber ? <Check className="w-4 h-4 text-green-500" /> : <Copy className="w-4 h-4" />}
-                    </button>
-                    <button
-                      onClick={() => copyLink(order.trackingNumber)}
-                      title="Copy tracking link"
-                      className="p-2 text-slate-400 hover:text-blue-600 rounded-lg hover:bg-blue-50 transition-colors text-xs font-medium"
-                    >
-                      {copiedId === `link-${order.trackingNumber}` ? <Check className="w-4 h-4 text-green-500" /> : <span>Copy Link</span>}
-                    </button>
-                    <button
-                      onClick={() => { setSelectedOrder(order); setUpdateStatusVal(order.status); setModal('update') }}
-                      className="p-2 text-slate-400 hover:text-blue-600 rounded-lg hover:bg-blue-50 transition-colors"
-                      title="Add update"
-                    >
-                      <Send className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => setExpandedId(expandedId === order.id ? null : order.id)}
-                      className="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors"
-                    >
-                      {expandedId === order.id ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                {expandedId === order.id && (
-                  <div className="border-t border-slate-100 p-4 bg-slate-50">
-                    <div className="grid grid-cols-2 gap-3 text-sm mb-4">
-                      {order.customerPhone && (
-                        <div><span className="text-slate-500">Phone: </span><span className="font-medium">{order.customerPhone}</span></div>
-                      )}
-                      {order.description && (
-                        <div className="col-span-2"><span className="text-slate-500">Description: </span><span className="font-medium">{order.description}</span></div>
-                      )}
-                    </div>
-                    <p className="text-xs font-semibold text-slate-600 mb-2 uppercase tracking-wide">Updates</p>
-                    {order.updates.length === 0 ? (
-                      <p className="text-xs text-slate-400">No updates posted yet.</p>
-                    ) : (
-                      <div className="space-y-2">
-                        {order.updates.map(u => (
-                          <div key={u.id} className="flex gap-2 text-xs">
-                            <span className="text-slate-400 flex-shrink-0">{new Date(u.createdAt).toLocaleString()}</span>
-                            <span className="text-slate-700">{u.message}</span>
-                            {u.location && <span className="text-slate-400 flex-shrink-0">· {u.location}</span>}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </main>
-
-      {/* Create Order Modal */}
-      {modal === 'create' && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
-            <div className="flex items-center justify-between p-5 border-b border-slate-100">
-              <h3 className="font-semibold text-slate-800">New Order</h3>
-              <button onClick={() => setModal(null)}><X className="w-5 h-5 text-slate-400 hover:text-slate-700" /></button>
-            </div>
-            {newTracking ? (
-              <div className="p-6 text-center">
-                <CheckIcon />
-                <p className="text-lg font-bold text-slate-800 mb-1">Order Created!</p>
-                <p className="text-sm text-slate-500 mb-4">Give this tracking number to your customer:</p>
-                <div className="bg-blue-50 border border-blue-200 rounded-xl px-6 py-4 mb-4">
-                  <p className="font-mono text-2xl font-bold text-blue-700">{newTracking}</p>
-                </div>
-                <div className="flex gap-2 justify-center">
-                  <button
-                    onClick={() => copyTracking(newTracking)}
-                    className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-medium"
-                  >
-                    <Copy className="w-4 h-4" />
-                    {copiedId === newTracking ? 'Copied!' : 'Copy Number'}
-                  </button>
-                  <button
-                    onClick={() => copyLink(newTracking)}
-                    className="flex items-center gap-2 bg-slate-100 text-slate-700 px-4 py-2 rounded-xl text-sm font-medium"
-                  >
-                    {copiedId === `link-${newTracking}` ? 'Copied!' : 'Copy Link'}
-                  </button>
-                </div>
-                <button onClick={() => { setModal(null); setNewTracking(null) }} className="mt-4 text-sm text-slate-400 hover:text-slate-600">
-                  Close
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleCreate} className="p-5 space-y-4">
-                {[
-                  { label: 'Customer Name', key: 'customerName', required: true, placeholder: 'John Doe' },
-                  { label: 'Customer Phone', key: 'customerPhone', required: false, placeholder: '+1 234 567 8900' },
-                  { label: 'Origin', key: 'origin', required: true, placeholder: 'New York, NY' },
-                  { label: 'Destination', key: 'destination', required: true, placeholder: 'Los Angeles, CA' },
-                  { label: 'Description', key: 'description', required: false, placeholder: 'Electronics – Handle with care' },
-                ].map(({ label, key, required, placeholder }) => (
-                  <div key={key}>
-                    <label className="block text-sm font-medium text-slate-700 mb-1">{label}{required && ' *'}</label>
-                    <input
-                      type="text"
-                      value={form[key as keyof typeof form]}
-                      onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))}
-                      placeholder={placeholder}
-                      required={required}
-                      className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                ))}
-                <button
-                  type="submit"
-                  disabled={creating}
-                  className="w-full bg-blue-600 text-white py-3 rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 transition-colors"
-                >
-                  {creating ? 'Creating…' : 'Create Order & Generate Tracking'}
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Add Update Modal */}
-      {modal === 'update' && selectedOrder && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
-            <div className="flex items-center justify-between p-5 border-b border-slate-100">
-              <div>
-                <h3 className="font-semibold text-slate-800">Add Update</h3>
-                <p className="text-xs text-slate-500 font-mono">{selectedOrder.trackingNumber}</p>
-              </div>
-              <button onClick={() => setModal(null)}><X className="w-5 h-5 text-slate-400" /></button>
-            </div>
-            <form onSubmit={handleAddUpdate} className="p-5 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Status</label>
-                <select
-                  value={updateStatus}
-                  onChange={e => setUpdateStatusVal(e.target.value as OrderStatus)}
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  {Object.entries(STATUS_LABELS).map(([val, lbl]) => (
-                    <option key={val} value={val}>{lbl}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Update Message *</label>
-                <textarea
-                  value={updateMsg}
-                  onChange={e => setUpdateMsg(e.target.value)}
-                  rows={3}
-                  required
-                  placeholder="Package arrived at sorting facility…"
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Location (optional)</label>
-                <input
-                  type="text"
-                  value={updateLoc}
-                  onChange={e => setUpdateLoc(e.target.value)}
-                  placeholder="Chicago, IL"
-                  className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full bg-blue-600 text-white py-3 rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 transition-colors"
-              >
-                {submitting ? 'Posting…' : 'Post Update'}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function CheckIcon() {
-  return (
-    <div className="inline-flex items-center justify-center w-14 h-14 bg-green-100 rounded-full mb-4">
-      <Check className="w-7 h-7 text-green-600" />
-    </div>
+    <AppShell
+      nav={nav}
+      active={tab}
+      onNavigate={(t) => go(t)}
+      workspace={orgName || 'Company portal'}
+      title={titles[tab]}
+      subtitle={subtitles[tab]}
+      range={tab === 'overview' || tab === 'orders' ? range : undefined}
+      onRange={setRange}
+      onSearch={(q) => go('orders', { tab: 'orders', q })}
+      actions={
+        <button onClick={() => qc.invalidateQueries({ queryKey: ['org'] })} className="glass hidden h-10 w-10 items-center justify-center text-slate-500 hover:text-slate-900 sm:flex" title="Refresh" aria-label="Refresh">
+          <RefreshCw className="h-[18px] w-[18px]" />
+        </button>
+      }
+    >
+      <BentoStage pageKey={tab} panels={panels} />
+    </AppShell>
   )
 }

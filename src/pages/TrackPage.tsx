@@ -1,201 +1,296 @@
-import React, { useState } from 'react'
-import { useParams } from 'react-router-dom'
-import { trackOrder, type Order, type OrderStatus } from '../api/client'
-import { Package, MapPin, Clock, CheckCircle, XCircle, Truck, AlertCircle } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import axios from 'axios'
+import { ArrowRight, CalendarClock, History, MapPin, Package, RefreshCw, Search, Share2, X } from 'lucide-react'
+import { trackOrder, errorMessage, type PublicOrder } from '../api/client'
+import { PROGRESS_STEPS, STATUS, StatusBadge } from '../lib/status'
+import { formatDate, formatDateTime, isOverdue, timeAgo, trackingUrl } from '../lib/format'
+import { CopyButton, ErrorBanner, Spinner } from '../components/ui'
 import Logo from '../components/Logo'
+import GlowBackground from '../components/GlowBackground'
 
-const STATUS_CONFIG: Record<OrderStatus, { label: string; color: string; icon: React.ReactNode }> = {
-  PENDING: {
-    label: 'Order Received',
-    color: 'text-yellow-600 bg-yellow-50 border-yellow-200',
-    icon: <Clock className="w-5 h-5" />,
-  },
-  IN_TRANSIT: {
-    label: 'In Transit',
-    color: 'text-blue-600 bg-blue-50 border-blue-200',
-    icon: <Truck className="w-5 h-5" />,
-  },
-  OUT_FOR_DELIVERY: {
-    label: 'Out for Delivery',
-    color: 'text-purple-600 bg-purple-50 border-purple-200',
-    icon: <Package className="w-5 h-5" />,
-  },
-  DELIVERED: {
-    label: 'Delivered',
-    color: 'text-green-600 bg-green-50 border-green-200',
-    icon: <CheckCircle className="w-5 h-5" />,
-  },
-  CANCELLED: {
-    label: 'Cancelled',
-    color: 'text-red-600 bg-red-50 border-red-200',
-    icon: <XCircle className="w-5 h-5" />,
-  },
+const RECENT_KEY = 'recentTracking'
+const readRecent = (): string[] => {
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') } catch { return [] }
 }
 
-const formatDate = (iso: string) =>
-  new Date(iso).toLocaleString('en-US', {
-    month: 'short', day: 'numeric', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-  })
-
 export default function TrackPage() {
-  const { trackingNumber } = useParams<{ trackingNumber?: string }>()
-  const [inputTracking, setInputTracking] = useState(trackingNumber || '')
-  const [order, setOrder] = useState<Order | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const { trackingNumber: param } = useParams<{ trackingNumber?: string }>()
+  const navigate = useNavigate()
+  const tracking = param?.trim().toUpperCase() ?? ''
+  const [input, setInput] = useState(tracking)
+  const [recent, setRecent] = useState<string[]>(readRecent)
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!inputTracking.trim()) return
-    setLoading(true)
-    setError('')
-    setOrder(null)
-    try {
-      const data = await trackOrder(inputTracking.trim().toUpperCase())
-      setOrder(data)
-    } catch {
-      setError('No order found with that tracking number. Please check and try again.')
-    } finally {
-      setLoading(false)
-    }
+  // Keep the box in sync when the URL changes (back/forward, recent links).
+  const [prevTracking, setPrevTracking] = useState(tracking)
+  if (prevTracking !== tracking) {
+    setPrevTracking(tracking)
+    setInput(tracking)
   }
 
-  // Auto-search if tracking number in URL
-  React.useEffect(() => {
-    if (trackingNumber) {
-      trackOrder(trackingNumber.toUpperCase())
-        .then(setOrder)
-        .catch(() => setError('Order not found.'))
-    }
-  }, [trackingNumber])
+  const { data: order, error, isFetching, isLoading, dataUpdatedAt, refetch } = useQuery({
+    queryKey: ['track', tracking],
+    queryFn: () => trackOrder(tracking),
+    enabled: !!tracking,
+    retry: (count, err) => !(axios.isAxiosError(err) && err.response?.status === 404) && count < 1,
+    // Keep the page live while the parcel is moving.
+    refetchInterval: (q) => (q.state.data && !['DELIVERED', 'CANCELLED'].includes(q.state.data.status) ? 30_000 : false),
+  })
 
-  const statusCfg = order ? STATUS_CONFIG[order.status] : null
+  useEffect(() => {
+    if (!order) return
+    setRecent((prev) => {
+      const next = [order.trackingNumber, ...prev.filter((t) => t !== order.trackingNumber)].slice(0, 5)
+      localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [order])
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const t = input.trim().toUpperCase()
+    if (t) navigate(`/track/${encodeURIComponent(t)}`)
+  }
+
+  const removeRecent = (t: string) => {
+    const next = recent.filter((r) => r !== t)
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+    setRecent(next)
+  }
+
+  const notFound = axios.isAxiosError(error) && error.response?.status === 404
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50">
-      {/* Header */}
-      <header className="bg-white border-b border-slate-200 shadow-sm sticky top-0 z-30">
-        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
-          <Logo size="md" subtitle="Real-Time Order Tracking" />
-          <a
-            href="/login"
-            className="text-xs font-semibold text-slate-600 hover:text-blue-600 px-3 py-1.5 rounded-lg border border-slate-200 hover:border-blue-200 transition-colors"
-          >
-            Staff Portal →
-          </a>
+    <div className="relative min-h-screen">
+      <GlowBackground spot={tracking ? 2 : 0} />
+      <header className="sticky top-0 z-30 border-b border-white/[.06] backdrop-blur-xl" style={{ background: 'rgba(7,10,24,.55)' }}>
+        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
+          <Link to="/track"><Logo size="md" subtitle="Real-Time Order Tracking" /></Link>
+          <Link to="/login" className="btn-secondary px-3 py-1.5 text-xs">Staff Portal <ArrowRight className="h-3.5 w-3.5" /></Link>
         </div>
       </header>
 
-      <main className="max-w-3xl mx-auto px-4 py-10">
-        {/* Search Box */}
-        <form onSubmit={handleSearch} className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 mb-8">
-          <label className="block text-sm font-medium text-slate-700 mb-2">
-            Enter your tracking number
-          </label>
-          <div className="flex gap-3">
-            <input
-              type="text"
-              value={inputTracking}
-              onChange={(e) => setInputTracking(e.target.value)}
-              placeholder="e.g. TRK-A1B2C3"
-              className="flex-1 border border-slate-300 rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent uppercase"
-              style={{ letterSpacing: '0.05em' }}
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              className="bg-blue-600 text-white px-6 py-3 rounded-xl text-sm font-medium hover:bg-blue-700 disabled:opacity-50 transition-colors"
-            >
-              {loading ? 'Searching…' : 'Track'}
+      <main className="relative z-10 mx-auto max-w-3xl px-4 py-8 sm:py-12">
+        {!tracking && (
+          <div className="animate-page mb-8 text-center">
+            <h1 className="text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">Where's my package?</h1>
+            <p className="mt-2 text-slate-500">Enter the tracking number you received to see live updates.</p>
+          </div>
+        )}
+
+        <form onSubmit={submit} className="card mb-4 p-2">
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute top-1/2 left-3 h-5 w-5 -translate-y-1/2 text-slate-400" />
+              <input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="e.g. TRK-A1B2C3D4"
+                aria-label="Tracking number"
+                autoFocus={!tracking}
+                className="w-full rounded-xl border-0 py-3 pr-3 pl-11 font-mono text-base tracking-wider uppercase placeholder:font-sans placeholder:tracking-normal placeholder:normal-case focus:ring-2 focus:ring-blue-500 focus:outline-none"
+              />
+            </div>
+            <button className="btn-primary px-6" disabled={!input.trim() || (isFetching && input.trim().toUpperCase() === tracking)}>
+              Track
             </button>
           </div>
         </form>
 
-        {/* Error */}
-        {error && (
-          <div className="flex items-center gap-3 bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 mb-6">
-            <AlertCircle className="w-5 h-5 flex-shrink-0" />
-            <p className="text-sm">{error}</p>
+        {recent.length > 0 && (
+          <div className="mb-8 flex flex-wrap items-center gap-2 text-xs">
+            <span className="flex items-center gap-1 text-slate-400"><History className="h-3.5 w-3.5" /> Recent:</span>
+            {recent.map((t) => (
+              <span key={t} className="inline-flex items-center rounded-full border border-slate-200 bg-white text-slate-600">
+                <Link to={`/track/${t}`} className="py-1 pl-3 pr-1 font-mono hover:text-blue-600">{t}</Link>
+                <button onClick={() => removeRecent(t)} aria-label={`Remove ${t}`} className="rounded-full p-1 text-slate-300 hover:text-slate-500">
+                  <X className="h-3 w-3" />
+                </button>
+              </span>
+            ))}
           </div>
         )}
 
-        {/* Order Card */}
-        {order && statusCfg && (
-          <div className="space-y-6">
-            {/* Status Banner */}
-            <div className={`flex items-center gap-3 border rounded-2xl p-5 ${statusCfg.color}`}>
-              {statusCfg.icon}
-              <div>
-                <p className="text-xs font-medium uppercase tracking-wider opacity-70">Current Status</p>
-                <p className="text-lg font-bold">{statusCfg.label}</p>
-              </div>
-              <span className="ml-auto font-mono text-sm font-semibold">{order.trackingNumber}</span>
-            </div>
+        {isLoading && (
+          <div className="flex justify-center py-16"><Spinner className="h-8 w-8" /></div>
+        )}
 
-            {/* Order Details */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-              <h2 className="text-base font-semibold text-slate-800 mb-4">Shipment Details</h2>
-              <div className="grid grid-cols-2 gap-4 text-sm">
-                <div>
-                  <p className="text-slate-500 mb-1">Customer</p>
-                  <p className="font-medium text-slate-800">{order.customerName}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500 mb-1">Carrier</p>
-                  <p className="font-medium text-slate-800">{order.organizationName}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500 mb-1">Origin</p>
-                  <p className="font-medium text-slate-800">{order.origin}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500 mb-1">Destination</p>
-                  <p className="font-medium text-slate-800">{order.destination}</p>
-                </div>
-                {order.description && (
-                  <div className="col-span-2">
-                    <p className="text-slate-500 mb-1">Description</p>
-                    <p className="font-medium text-slate-800">{order.description}</p>
-                  </div>
-                )}
-                <div className="col-span-2">
-                  <p className="text-slate-500 mb-1">Order Date</p>
-                  <p className="font-medium text-slate-800">{formatDate(order.createdAt)}</p>
-                </div>
-              </div>
+        {error && !order && (
+          notFound ? (
+            <div className="card px-6 py-12 text-center">
+              <Package className="mx-auto mb-3 h-12 w-12 text-slate-300" />
+              <p className="font-semibold text-slate-700">No order found for <span className="font-mono">{tracking}</span></p>
+              <p className="mt-1 text-sm text-slate-500">Check the number for typos. Tracking numbers look like <span className="font-mono">TRK-XXXXXXXX</span>.</p>
             </div>
+          ) : <ErrorBanner message={errorMessage(error)} />
+        )}
 
-            {/* Timeline */}
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
-              <h2 className="text-base font-semibold text-slate-800 mb-5">Tracking Timeline</h2>
-              {order.updates.length === 0 ? (
-                <p className="text-slate-500 text-sm text-center py-4">No updates yet. Check back soon!</p>
-              ) : (
-                <ol className="relative border-l border-slate-200 ml-2 space-y-6">
-                  {[...order.updates].reverse().map((upd) => (
-                    <li key={upd.id} className="ml-6">
-                      <span className="absolute -left-2.5 flex items-center justify-center w-5 h-5 bg-blue-100 rounded-full ring-4 ring-white">
-                        <span className="w-2 h-2 bg-blue-600 rounded-full" />
-                      </span>
-                      <div>
-                        <p className="text-sm font-medium text-slate-800">{upd.message}</p>
-                        {upd.location && (
-                          <div className="flex items-center gap-1 text-xs text-slate-500 mt-1">
-                            <MapPin className="w-3 h-3" />
-                            {upd.location}
-                          </div>
-                        )}
-                        <p className="text-xs text-slate-400 mt-1">{formatDate(upd.createdAt)}</p>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </div>
-          </div>
+        {order && (
+          <OrderView order={order} refreshing={isFetching} updatedAt={dataUpdatedAt} onRefresh={() => refetch()} />
         )}
       </main>
+
+      <footer className="relative z-10 pb-8 text-center text-xs text-slate-400">© {new Date().getFullYear()} JE Track</footer>
+    </div>
+  )
+}
+
+function OrderView({ order, refreshing, updatedAt, onRefresh }: { order: PublicOrder; refreshing: boolean; updatedAt: number; onRefresh: () => void }) {
+  const s = STATUS[order.status]
+  const Icon = s.icon
+  const overdue = isOverdue(order.estimatedDelivery, order.status)
+  const timeline = [...order.updates].reverse()
+  const share = async () => {
+    const url = trackingUrl(order.trackingNumber)
+    if (navigator.share) {
+      try { await navigator.share({ title: `Tracking ${order.trackingNumber}`, url }) } catch { /* dismissed */ }
+    } else {
+      await navigator.clipboard?.writeText(url)
+    }
+  }
+
+  return (
+    <div className="stagger space-y-5">
+      {/* Status hero */}
+      <div className={`overflow-hidden rounded-2xl bg-gradient-to-br ${s.banner} p-6 text-white shadow-lg`}>
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="relative flex h-14 w-14 items-center justify-center rounded-2xl bg-white/20">
+              {!['DELIVERED', 'CANCELLED'].includes(order.status) && <span className="animate-ping-slow absolute inset-0 rounded-2xl bg-white/30" />}
+              <Icon className="relative h-7 w-7" />
+            </div>
+            <div>
+              <p className="text-xs font-medium tracking-wider uppercase opacity-80">Current status</p>
+              <p className="text-2xl font-bold">{s.label}</p>
+              <p className="text-sm opacity-80">Updated {timeAgo(order.updatedAt)}</p>
+            </div>
+          </div>
+          <div className="flex gap-1">
+            <CopyButton text={order.trackingNumber} title="Copy tracking number" className="rounded-lg p-2 text-white/80 hover:bg-white/15 hover:text-white" />
+            <button onClick={share} title="Share tracking link" className="rounded-lg p-2 text-white/80 hover:bg-white/15 hover:text-white">
+              <Share2 className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+        <div className="mt-5 flex flex-wrap items-end justify-between gap-3 border-t border-white/20 pt-4">
+          <div>
+            <p className="text-xs opacity-80">Tracking number</p>
+            <p className="font-mono text-lg font-semibold tracking-wider">{order.trackingNumber}</p>
+          </div>
+          {order.estimatedDelivery && order.status !== 'CANCELLED' && (
+            <div className="text-right">
+              <p className="text-xs opacity-80">{order.status === 'DELIVERED' ? 'Was expected' : overdue ? 'Expected (running late)' : 'Estimated delivery'}</p>
+              <p className="font-semibold">{formatDate(order.estimatedDelivery)}</p>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {order.status !== 'CANCELLED' && <ProgressStepper order={order} />}
+
+      {/* Route + details */}
+      <div className="card p-6">
+        <div className="mb-5 flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-slate-400">From</p>
+            <p className="truncate font-semibold text-slate-800">{order.origin}</p>
+          </div>
+          <div className="flex flex-1 items-center gap-1 text-slate-300">
+            <span className="h-2 w-2 rounded-full bg-slate-300" />
+            <span className="h-px flex-1 border-t-2 border-dashed border-slate-200" />
+            <ArrowRight className="h-4 w-4" />
+          </div>
+          <div className="min-w-0 flex-1 text-right">
+            <p className="text-xs text-slate-400">To</p>
+            <p className="truncate font-semibold text-slate-800">{order.destination}</p>
+          </div>
+        </div>
+        <dl className="grid grid-cols-2 gap-4 border-t border-slate-100 pt-5 text-sm">
+          <div><dt className="text-slate-400">Recipient</dt><dd className="font-medium">{order.customerName}</dd></div>
+          <div><dt className="text-slate-400">Carrier</dt><dd className="font-medium">{order.organizationName}</dd></div>
+          <div><dt className="text-slate-400">Ordered</dt><dd className="font-medium">{formatDateTime(order.createdAt)}</dd></div>
+          {order.estimatedDelivery && (
+            <div>
+              <dt className="text-slate-400">Estimated delivery</dt>
+              <dd className={`flex items-center gap-1 font-medium ${overdue ? 'text-amber-600' : ''}`}>
+                <CalendarClock className="h-4 w-4" /> {formatDate(order.estimatedDelivery)}
+              </dd>
+            </div>
+          )}
+          {order.description && <div className="col-span-2"><dt className="text-slate-400">Contents</dt><dd className="font-medium">{order.description}</dd></div>}
+        </dl>
+      </div>
+
+      {/* Timeline */}
+      <div className="card p-6">
+        <div className="mb-5 flex items-center justify-between">
+          <h2 className="font-semibold text-slate-800">Tracking history</h2>
+          <button onClick={onRefresh} className="btn-ghost text-xs" disabled={refreshing} title={`Last checked ${new Date(updatedAt).toLocaleTimeString()}`}>
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
+          </button>
+        </div>
+        {timeline.length === 0 ? (
+          <p className="py-4 text-center text-sm text-slate-500">No updates yet. Check back soon!</p>
+        ) : (
+          <ol className="relative">
+            {timeline.map((u, i) => {
+              const meta = u.status ? STATUS[u.status] : null
+              return (
+                <li key={u.id} className="relative flex gap-4 pb-6 last:pb-0">
+                  {i < timeline.length - 1 && <span className="absolute top-5 left-[9px] h-full w-0.5 bg-slate-100" />}
+                  <span className={`relative mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ring-4 ring-white ${i === 0 ? (meta?.dot ?? 'bg-blue-500') : 'bg-slate-200'}`}>
+                    <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className={`text-sm ${i === 0 ? 'font-semibold text-slate-900' : 'font-medium text-slate-700'}`}>{u.message}</p>
+                      {u.status && i === 0 && <StatusBadge status={u.status} />}
+                    </div>
+                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-400">
+                      <span>{formatDateTime(u.createdAt)}</span>
+                      {u.location && <span className="flex items-center gap-1"><MapPin className="h-3 w-3" />{u.location}</span>}
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function ProgressStepper({ order }: { order: PublicOrder }) {
+  const current = PROGRESS_STEPS.indexOf(order.status)
+  return (
+    <div className="card px-4 py-5 sm:px-6">
+      <ol className="flex items-start">
+        {PROGRESS_STEPS.map((step, i) => {
+          const done = i <= current
+          const StepIcon = STATUS[step].icon
+          return (
+            <li key={step} className="relative flex flex-1 flex-col items-center text-center">
+              {i > 0 && (
+                <span className="absolute top-5 right-1/2 h-1 w-full -translate-y-1/2 overflow-hidden rounded bg-slate-100">
+                  {i <= current && <span className="grow-x block h-full bg-blue-500" style={{ animationDelay: `${i * 180}ms` }} />}
+                </span>
+              )}
+              <span
+                className={`relative z-10 flex h-10 w-10 items-center justify-center rounded-full border-2 transition ${
+                  done ? 'border-blue-500 bg-blue-500 text-white' : 'border-slate-200 bg-white text-slate-300'
+                } ${i === current ? 'ring-4 ring-blue-100' : ''}`}
+              >
+                <StepIcon className="h-5 w-5" />
+              </span>
+              <span className={`mt-2 text-[11px] leading-tight font-medium sm:text-xs ${done ? 'text-slate-800' : 'text-slate-400'}`}>
+                {STATUS[step].label}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
     </div>
   )
 }
