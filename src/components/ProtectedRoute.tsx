@@ -5,11 +5,13 @@ import type { Role } from '../api/client'
 
 export const homeFor = (role: Role | null) => (role === 'SUPER_ADMIN' ? '/admin' : '/org')
 
-export default function ProtectedRoute({ children, role }: { children: ReactNode; role: Role }) {
+/** `ORG` admits any company employee (admin, dispatcher or driver). */
+export default function ProtectedRoute({ children, role }: { children: ReactNode; role: 'ORG' | 'SUPER_ADMIN' }) {
   const { isAuthenticated, role: userRole } = useAuth()
   const location = useLocation()
   if (!isAuthenticated) return <Navigate to="/login" replace state={{ from: location.pathname }} />
-  // Signed in with the other role: send them to their own dashboard instead of a login loop.
-  if (userRole !== role) return <Navigate to={homeFor(userRole)} replace />
+  const allowed = role === 'SUPER_ADMIN' ? userRole === 'SUPER_ADMIN' : userRole !== 'SUPER_ADMIN'
+  // Signed in with the other kind of account: send them to their own dashboard instead of a login loop.
+  if (!allowed) return <Navigate to={homeFor(userRole)} replace />
   return <>{children}</>
 }

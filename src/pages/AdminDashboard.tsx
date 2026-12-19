@@ -1,10 +1,15 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, Download, KeyRound, Package, Pencil, Plus, RefreshCw, Trash2, TrendingUp, Truck } from 'lucide-react'
+import { Building2, Download, Package, Pencil, Plus, RefreshCw, Trash2, TrendingUp, Truck, Users } from 'lucide-react'
 import {
-  createOrg, deleteOrg, errorMessage, getAdminStats, getAllOrders, getOrgs, resetOrgPassword, updateOrg,
-  type AdminStats, type Organization, type OrderStatus,
+  createOrg, deleteOrg, errorMessage, getAdminStats, getAllOrders, getOrgUsers, getOrgs, resetUserPassword, setUserActive, updateOrg,
+  type AdminStats, type Employee, type Organization, type OrderStatus,
 } from '../api/client'
+import ResetPasswordModal, { generatePassword } from '../components/ResetPasswordModal'
+import Avatar from '../components/Avatar'
+import { CopyButton } from '../components/ui'
+import { ROLE_META } from '../lib/roles'
+import { timeAgo } from '../lib/format'
 import { useToast } from '../components/Toast'
 import AppHeader from '../components/AppHeader'
 import Modal, { ConfirmModal } from '../components/Modal'
@@ -14,7 +19,7 @@ import { STATUS, STATUS_ORDER } from '../lib/status'
 import { downloadOrdersCsv } from '../lib/csv'
 
 type Tab = 'orgs' | 'orders'
-type Dialog = { kind: 'create' } | { kind: 'edit' | 'password' | 'delete'; org: Organization } | null
+type Dialog = { kind: 'create' } | { kind: 'edit' | 'people' | 'delete'; org: Organization } | null
 
 export default function AdminDashboard() {
   const qc = useQueryClient()
@@ -50,7 +55,7 @@ export default function AdminDashboard() {
 
       <div className="bg-slate-900 pb-16">
         <div className="mx-auto grid max-w-6xl grid-cols-2 gap-3 px-4 pt-6 lg:grid-cols-4">
-          <StatCard label="Organizations" value={stats?.totalOrganizations ?? '–'} icon={Building2} />
+          <StatCard label="Companies" value={stats?.totalOrganizations ?? '–'} icon={Building2} hint={stats && `${stats.totalUsers} employees`} />
           <StatCard label="Total orders" value={stats?.totalOrders ?? '–'} icon={Package} accent="bg-slate-100 text-slate-600" hint={stats && `+${stats.createdLast7Days} this week`} />
           <StatCard label="Active shipments" value={active ?? '–'} icon={Truck} accent="bg-violet-50 text-violet-600" />
           <StatCard label="Delivered" value={stats?.byStatus.DELIVERED ?? '–'} icon={TrendingUp} accent="bg-emerald-50 text-emerald-600" />
@@ -67,7 +72,7 @@ export default function AdminDashboard() {
               onClick={() => setTab(t)}
               className={`rounded-lg px-4 py-2 text-sm font-medium transition ${tab === t ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`}
             >
-              {t === 'orgs' ? `Organizations (${orgsQ.data?.length ?? 0})` : `All orders (${ordersQ.data?.length ?? 0})`}
+              {t === 'orgs' ? `Companies (${orgsQ.data?.length ?? 0})` : `All orders (${ordersQ.data?.length ?? 0})`}
             </button>
           ))}
         </div>
@@ -79,7 +84,7 @@ export default function AdminDashboard() {
             error={orgsQ.error}
             onCreate={() => setDialog({ kind: 'create' })}
             onEdit={(org) => setDialog({ kind: 'edit', org })}
-            onPassword={(org) => setDialog({ kind: 'password', org })}
+            onPeople={(org) => setDialog({ kind: 'people', org })}
             onDelete={(org) => setDialog({ kind: 'delete', org })}
           />
         ) : (
@@ -90,17 +95,15 @@ export default function AdminDashboard() {
       {(dialog?.kind === 'create' || dialog?.kind === 'edit') && (
         <OrgFormModal org={dialog.kind === 'edit' ? dialog.org : undefined} onClose={() => setDialog(null)} onSaved={(msg) => { toast(msg); refresh() }} />
       )}
-      {dialog?.kind === 'password' && (
-        <ResetPasswordModal org={dialog.org} onClose={() => setDialog(null)} onDone={() => toast(`Password reset for @${dialog.org.username}`)} />
-      )}
+      {dialog?.kind === 'people' && <PeopleModal org={dialog.org} onClose={() => setDialog(null)} />}
       <ConfirmModal
         open={dialog?.kind === 'delete'}
         onClose={() => setDialog(null)}
         busy={del.isPending}
-        title="Delete organization?"
+        title="Delete company?"
         message={dialog?.kind === 'delete' && (
           <>
-            <b>{dialog.org.name}</b> (@{dialog.org.username}) will lose access immediately.
+            All <b>{dialog.org.employeeCount}</b> employee accounts of <b>{dialog.org.name}</b> lose access immediately.
             {dialog.org.orderCount > 0 && <> All <b>{dialog.org.orderCount}</b> of its orders and their tracking links will be deleted too.</>} This can't be undone.
           </>
         )}
@@ -131,34 +134,34 @@ function StatusBreakdown({ stats }: { stats: AdminStats }) {
 }
 
 function OrgsTab({
-  orgs, loading, error, onCreate, onEdit, onPassword, onDelete,
+  orgs, loading, error, onCreate, onEdit, onPeople, onDelete,
 }: {
   orgs?: Organization[]
   loading: boolean
   error: unknown
   onCreate: () => void
   onEdit: (o: Organization) => void
-  onPassword: (o: Organization) => void
+  onPeople: (o: Organization) => void
   onDelete: (o: Organization) => void
 }) {
   const [search, setSearch] = useState('')
   const q = search.trim().toLowerCase()
-  const list = (orgs ?? []).filter((o) => !q || [o.name, o.username, o.contactEmail].some((v) => v?.toLowerCase().includes(q)))
+  const list = (orgs ?? []).filter((o) => !q || [o.name, o.contactEmail, o.phone].some((v) => v?.toLowerCase().includes(q)))
 
   return (
     <div>
       <div className="mb-4 flex flex-col gap-2 sm:flex-row">
-        <input type="search" className="input flex-1" placeholder="Search organizations…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search organizations" />
-        <button onClick={onCreate} className="btn-primary"><Plus className="h-4 w-4" /> Add organization</button>
+        <input type="search" className="input flex-1" placeholder="Search companies…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search organizations" />
+        <button onClick={onCreate} className="btn-primary"><Plus className="h-4 w-4" /> Add company</button>
       </div>
       {loading ? (
         <div className="flex justify-center py-16"><Spinner className="h-8 w-8" /></div>
       ) : error ? (
         <ErrorBanner message={errorMessage(error)} />
       ) : !orgs?.length ? (
-        <EmptyState icon={Building2} title="No organizations yet">Add a logistics partner so they can start creating orders.</EmptyState>
+        <EmptyState icon={Building2} title="No companies yet">Add a logistics company. You'll create its first admin account, who can then add their own employees.</EmptyState>
       ) : list.length === 0 ? (
-        <EmptyState icon={Building2} title="No matching organizations" />
+        <EmptyState icon={Building2} title="No matching companies" />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {list.map((org) => (
@@ -169,15 +172,15 @@ function OrgsTab({
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold text-slate-800">{org.name}</p>
                 <p className="truncate text-xs text-slate-500">
-                  @{org.username}{org.contactEmail && <> · {org.contactEmail}</>}
+                  {[org.contactEmail, org.phone].filter(Boolean).join(' · ') || 'No contact details'}
                 </p>
                 <p className="mt-1 text-xs text-slate-400">
-                  <b className="text-slate-600">{org.orderCount}</b> orders · <b className="text-slate-600">{org.activeOrderCount}</b> active · since {new Date(org.createdAt).toLocaleDateString()}
+                  <b className="text-slate-600">{org.employeeCount}</b> employees · <b className="text-slate-600">{org.orderCount}</b> orders · <b className="text-slate-600">{org.activeOrderCount}</b> active · since {new Date(org.createdAt).toLocaleDateString()}
                 </p>
               </div>
               <div className="flex shrink-0">
                 <button className="btn-ghost p-2" onClick={() => onEdit(org)} title="Edit" aria-label={`Edit ${org.name}`}><Pencil className="h-4 w-4" /></button>
-                <button className="btn-ghost p-2" onClick={() => onPassword(org)} title="Reset password" aria-label={`Reset password for ${org.name}`}><KeyRound className="h-4 w-4" /></button>
+                <button className="btn-ghost p-2" onClick={() => onPeople(org)} title="Employees" aria-label={`Employees of ${org.name}`}><Users className="h-4 w-4" /></button>
                 <button className="btn-ghost p-2 hover:text-red-600" onClick={() => onDelete(org)} title="Delete" aria-label={`Delete ${org.name}`}><Trash2 className="h-4 w-4" /></button>
               </div>
             </div>
@@ -209,7 +212,7 @@ function OrdersTab({ orgs, query }: { orgs: Organization[]; query: ReturnType<ty
         right={
           <>
             <select className="input w-auto max-w-40" value={org} onChange={(e) => setOrg(e.target.value)} aria-label="Filter by organization">
-              <option value="">All organizations</option>
+              <option value="">All companies</option>
               {orgs.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}
             </select>
             <button className="btn-secondary" disabled={!visible.length} onClick={() => downloadOrdersCsv(visible, `all-orders-${new Date().toISOString().slice(0, 10)}.csv`)} title="Export the orders shown to CSV">
@@ -232,7 +235,10 @@ function OrdersTab({ orgs, query }: { orgs: Organization[]; query: ReturnType<ty
 }
 
 function OrgFormModal({ org, onClose, onSaved }: { org?: Organization; onClose: () => void; onSaved: (msg: string) => void }) {
-  const [form, setForm] = useState({ name: org?.name ?? '', username: org?.username ?? '', password: '', contactEmail: org?.contactEmail ?? '' })
+  const [form, setForm] = useState({
+    name: org?.name ?? '', contactEmail: org?.contactEmail ?? '', phone: org?.phone ?? '', address: org?.address ?? '',
+    adminFullName: '', adminUsername: '', adminPassword: org ? '' : generatePassword(),
+  })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }))
@@ -242,13 +248,13 @@ function OrgFormModal({ org, onClose, onSaved }: { org?: Organization; onClose: 
     setBusy(true)
     setError('')
     try {
-      const contactEmail = form.contactEmail.trim() || undefined
+      const contact = { contactEmail: form.contactEmail.trim() || undefined, phone: form.phone.trim() || undefined }
       if (org) {
-        await updateOrg(org.id, { name: form.name, contactEmail })
-        onSaved('Organization saved')
+        await updateOrg(org.id, { name: form.name, ...contact, address: form.address.trim() || undefined })
+        onSaved('Company saved')
       } else {
-        await createOrg({ name: form.name, username: form.username, password: form.password, contactEmail })
-        onSaved(`${form.name} created. Share the username and password with them.`)
+        await createOrg({ name: form.name, ...contact, adminFullName: form.adminFullName, adminUsername: form.adminUsername.trim(), adminPassword: form.adminPassword })
+        onSaved(`${form.name} created. Share @${form.adminUsername.trim()}'s password with them.`)
       }
       onClose()
     } catch (err) {
@@ -258,74 +264,106 @@ function OrgFormModal({ org, onClose, onSaved }: { org?: Organization; onClose: 
   }
 
   return (
-    <Modal open onClose={onClose} title={org ? 'Edit organization' : 'Add organization'} size="sm">
+    <Modal open onClose={onClose} title={org ? 'Edit company' : 'Add company'}>
       <form onSubmit={submit} className="space-y-4 p-5">
         {error && <ErrorBanner message={error} />}
         <div>
-          <label className="label" htmlFor="o-name">Organization name *</label>
+          <label className="label" htmlFor="o-name">Company name *</label>
           <input id="o-name" className="input" value={form.name} onChange={set('name')} placeholder="Acme Logistics" required maxLength={120} />
         </div>
-        <div>
-          <label className="label" htmlFor="o-email">Contact email</label>
-          <input id="o-email" type="email" className="input" value={form.contactEmail} onChange={set('contactEmail')} placeholder="ops@acme.com" />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="o-email">Contact email</label>
+            <input id="o-email" type="email" className="input" value={form.contactEmail} onChange={set('contactEmail')} placeholder="ops@acme.com" />
+          </div>
+          <div>
+            <label className="label" htmlFor="o-phone">Phone</label>
+            <input id="o-phone" type="tel" className="input" value={form.phone} onChange={set('phone')} maxLength={40} />
+          </div>
         </div>
-        {!org && (
-          <>
+        {org ? (
+          <div>
+            <label className="label" htmlFor="o-address">Address</label>
+            <input id="o-address" className="input" value={form.address} onChange={set('address')} maxLength={300} />
+          </div>
+        ) : (
+          <fieldset className="space-y-4 rounded-xl border border-slate-200 p-4">
+            <legend className="px-1 text-xs font-semibold tracking-wide text-slate-500 uppercase">First admin account</legend>
+            <p className="-mt-2 text-xs text-slate-500">This person signs in as the company admin and adds the rest of the team.</p>
             <div>
-              <label className="label" htmlFor="o-user">Username *</label>
-              <input id="o-user" className="input" value={form.username} onChange={set('username')} placeholder="acme_logistics" required pattern="[a-zA-Z0-9_.\-]{3,40}" title="3-40 letters, digits, '.', '_' or '-'" autoComplete="off" />
+              <label className="label" htmlFor="o-admin-name">Full name *</label>
+              <input id="o-admin-name" className="input" value={form.adminFullName} onChange={set('adminFullName')} required maxLength={120} placeholder="Alex Manager" />
             </div>
-            <div>
-              <label className="label" htmlFor="o-pw">Password *</label>
-              <input id="o-pw" type="password" className="input" value={form.password} onChange={set('password')} required minLength={8} autoComplete="new-password" />
-              <p className="mt-1 text-xs text-slate-400">At least 8 characters. They can change it after signing in.</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="label" htmlFor="o-user">Username *</label>
+                <input id="o-user" className="input" value={form.adminUsername} onChange={set('adminUsername')} placeholder="acme_admin" required pattern="[a-zA-Z0-9_.\-]{3,40}" title="3-40 letters, digits, '.', '_' or '-'" autoComplete="off" />
+              </div>
+              <div>
+                <label className="label" htmlFor="o-pw">Temporary password *</label>
+                <div className="flex gap-1">
+                  <input id="o-pw" className="input font-mono" value={form.adminPassword} onChange={set('adminPassword')} required minLength={8} autoComplete="off" />
+                  <CopyButton text={form.adminPassword} className="btn-secondary shrink-0 px-3" title="Copy password" />
+                </div>
+              </div>
             </div>
-          </>
+          </fieldset>
         )}
-        <button className="btn-primary w-full py-3" disabled={busy}>{busy ? 'Saving…' : org ? 'Save' : 'Create organization'}</button>
+        <button className="btn-primary w-full py-3" disabled={busy}>{busy ? 'Saving…' : org ? 'Save' : 'Create company'}</button>
       </form>
     </Modal>
   )
 }
 
-function ResetPasswordModal({ org, onClose, onDone }: { org: Organization; onClose: () => void; onDone: () => void }) {
-  const [pw, setPw] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const generate = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
-    const bytes = crypto.getRandomValues(new Uint32Array(12))
-    setPw(Array.from(bytes, (b) => chars[b % chars.length]).join(''))
-  }
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    setBusy(true)
-    try {
-      await resetOrgPassword(org.id, pw)
-      onDone()
-      onClose()
-    } catch (err) {
-      setError(errorMessage(err))
-      setBusy(false)
-    }
-  }
+/** A company's employees, for support: reset a password or switch an account on/off. */
+function PeopleModal({ org, onClose }: { org: Organization; onClose: () => void }) {
+  const toast = useToast()
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: ['admin', 'org-users', org.id], queryFn: () => getOrgUsers(org.id) })
+  const [resetFor, setResetFor] = useState<Employee | null>(null)
+  const toggle = useMutation({
+    mutationFn: (e: Employee) => setUserActive(e.id, !e.active),
+    onSuccess: (_, e) => { toast(`${e.fullName} ${e.active ? 'deactivated' : 'reactivated'}`); qc.invalidateQueries({ queryKey: ['admin'] }) },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  })
 
   return (
-    <Modal open onClose={onClose} title="Reset password" subtitle={`${org.name} · @${org.username}`} size="sm">
-      <form onSubmit={submit} className="space-y-4 p-5">
-        {error && <ErrorBanner message={error} />}
-        <div>
-          <label className="label" htmlFor="r-pw">New password</label>
-          <div className="flex gap-2">
-            <input id="r-pw" className="input font-mono" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={8} autoComplete="off" />
-            <button type="button" className="btn-secondary shrink-0" onClick={generate}>Generate</button>
-          </div>
-          <p className="mt-1 text-xs text-slate-400">Copy it before saving, then share it with the organization securely.</p>
-        </div>
-        <button className="btn-primary w-full py-3" disabled={busy}>{busy ? 'Saving…' : 'Reset password'}</button>
-      </form>
-    </Modal>
+    <>
+      <Modal open={!resetFor} onClose={onClose} title={`${org.name} · employees`} subtitle={`${org.employeeCount} accounts`} size="lg">
+        {q.isLoading ? (
+          <div className="flex justify-center p-10"><Spinner /></div>
+        ) : q.error ? (
+          <div className="p-5"><ErrorBanner message={errorMessage(q.error)} /></div>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {(q.data ?? []).map((e) => (
+              <li key={e.id} className={`flex items-center gap-3 px-5 py-3 ${e.active ? '' : 'opacity-60'}`}>
+                <Avatar name={e.fullName} muted={!e.active} />
+                <div className="min-w-0 flex-1">
+                  <p className="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-800">
+                    {e.fullName}
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${ROLE_META[e.role].badge}`}>{ROLE_META[e.role].label}</span>
+                    {!e.active && <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600">Deactivated</span>}
+                  </p>
+                  <p className="truncate text-xs text-slate-500">
+                    @{e.username} · {e.lastLoginAt ? `last sign-in ${timeAgo(e.lastLoginAt)}` : 'never signed in'} · {e.activeAssigned} active orders
+                  </p>
+                </div>
+                <button className="btn-ghost px-2 py-1 text-xs" onClick={() => setResetFor(e)}>Reset password</button>
+                <button className="btn-ghost px-2 py-1 text-xs" onClick={() => toggle.mutate(e)} disabled={toggle.isPending}>{e.active ? 'Deactivate' : 'Reactivate'}</button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Modal>
+      {resetFor && (
+        <ResetPasswordModal
+          name={resetFor.fullName}
+          username={resetFor.username}
+          onClose={() => setResetFor(null)}
+          onSubmit={async (pw) => { await resetUserPassword(resetFor.id, pw); toast(`Password reset for ${resetFor.fullName}`) }}
+        />
+      )}
+    </>
   )
 }

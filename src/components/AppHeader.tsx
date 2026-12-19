@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronDown, KeyRound, LogOut } from 'lucide-react'
+import { ChevronDown, KeyRound, LogOut, UserRound } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import Logo from './Logo'
 import ChangePasswordModal from './ChangePasswordModal'
+import ProfileModal from './ProfileModal'
+import Avatar from './Avatar'
+import { ROLE_META } from '../lib/roles'
 
 export default function AppHeader({ subtitle, actions, dark = false }: { subtitle: string; actions?: ReactNode; dark?: boolean }) {
-  const { username, logout } = useAuth()
+  const { username, fullName, role, logout } = useAuth()
+  const [profileOpen, setProfileOpen] = useState(false)
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const [pwOpen, setPwOpen] = useState(false)
@@ -32,17 +36,22 @@ export default function AppHeader({ subtitle, actions, dark = false }: { subtitl
               aria-haspopup="menu"
               aria-expanded={menuOpen}
             >
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-sky-500 text-xs font-bold uppercase text-white">
-                {(username ?? '?').slice(0, 2)}
+              <Avatar name={fullName ?? '?'} size="sm" />
+              <span className="hidden text-left leading-tight md:block">
+                <span className="block max-w-36 truncate text-sm font-semibold">{fullName}</span>
+                <span className={`block text-xs ${dark ? 'text-slate-400' : 'text-slate-500'}`}>{role && ROLE_META[role].label}</span>
               </span>
               <ChevronDown className="hidden h-4 w-4 opacity-60 sm:block" />
             </button>
             {menuOpen && (
               <div role="menu" className="animate-pop-in absolute right-0 mt-2 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 text-slate-700 shadow-xl">
                 <div className="border-b border-slate-100 px-4 py-2.5">
-                  <p className="text-xs text-slate-400">Signed in as</p>
-                  <p className="truncate text-sm font-semibold">@{username}</p>
+                  <p className="truncate text-sm font-semibold">{fullName}</p>
+                  <p className="truncate text-xs text-slate-400">@{username} · {role && ROLE_META[role].label}</p>
                 </div>
+                <button role="menuitem" onClick={() => { setMenuOpen(false); setProfileOpen(true) }} className="flex w-full items-center gap-2 px-4 py-2 text-sm hover:bg-slate-50">
+                  <UserRound className="h-4 w-4 text-slate-400" /> Edit profile
+                </button>
                 <button role="menuitem" onClick={() => { setMenuOpen(false); setPwOpen(true) }} className="flex w-full items-center gap-2 px-4 py-2 text-sm hover:bg-slate-50">
                   <KeyRound className="h-4 w-4 text-slate-400" /> Change password
                 </button>
@@ -55,6 +64,7 @@ export default function AppHeader({ subtitle, actions, dark = false }: { subtitl
         </div>
       </div>
       <ChangePasswordModal open={pwOpen} onClose={() => setPwOpen(false)} />
+      {profileOpen && <ProfileModal onClose={() => setProfileOpen(false)} />}
     </header>
   )
 }

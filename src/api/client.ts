@@ -37,14 +37,24 @@ export function errorMessage(err: unknown, fallback = 'Something went wrong. Ple
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 export type OrderStatus = 'PENDING' | 'IN_TRANSIT' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED'
-export type Role = 'ORG' | 'SUPER_ADMIN'
+export type OrgRole = 'ORG_ADMIN' | 'DISPATCHER' | 'DRIVER'
+export type Role = 'SUPER_ADMIN' | OrgRole
 
 export interface OrderUpdate {
   id: string
   message: string
   location: string | null
   status: OrderStatus | null
+  /** Company-only fields; absent on the public tracking page. */
+  internalNote?: boolean
+  authorName?: string | null
   createdAt: string
+}
+
+export interface UserSummary {
+  id: string
+  fullName: string
+  username: string
 }
 
 export interface PublicOrder {
@@ -65,6 +75,8 @@ export interface Order extends PublicOrder {
   id: string
   customerPhone: string | null
   customerEmail: string | null
+  assignedTo: UserSummary | null
+  createdByName: string | null
 }
 
 export interface OrderInput {
@@ -75,16 +87,65 @@ export interface OrderInput {
   destination: string
   description?: string
   estimatedDelivery?: string
+  assignedToId?: string
 }
 
 export interface Organization {
   id: string
   name: string
-  username: string
   contactEmail: string | null
+  phone: string | null
+  address: string | null
   createdAt: string
   orderCount: number
   activeOrderCount: number
+  employeeCount: number
+}
+
+export interface CompanyInput {
+  name: string
+  contactEmail?: string
+  phone?: string
+  address?: string
+}
+
+export interface Employee {
+  id: string
+  username: string
+  fullName: string
+  email: string | null
+  phone: string | null
+  role: OrgRole
+  active: boolean
+  createdAt: string
+  lastLoginAt: string | null
+  activeAssigned: number
+  delivered: number
+  updatesPosted: number
+}
+
+export interface Activity {
+  id: string
+  message: string
+  location: string | null
+  status: OrderStatus | null
+  internalNote: boolean
+  authorName: string | null
+  createdAt: string
+  orderId: string
+  trackingNumber: string
+  customerName: string
+}
+
+export interface Me {
+  id: string
+  username: string
+  fullName: string
+  email: string | null
+  phone: string | null
+  role: Role
+  orgId: string | null
+  orgName: string | null
 }
 
 export interface OrgStats {
@@ -92,10 +153,12 @@ export interface OrgStats {
   byStatus: Record<OrderStatus, number>
   createdLast7Days: number
   deliveredLast7Days: number
+  unassignedActive: number
 }
 
 export interface AdminStats {
   totalOrganizations: number
+  totalUsers: number
   totalOrders: number
   byStatus: Record<OrderStatus, number>
   createdLast7Days: number
@@ -106,12 +169,15 @@ export interface LoginResult {
   role: Role
   orgName: string | null
   username: string
+  fullName: string
   expiresAt: string
 }
 
 export interface OrderFilter {
   status?: OrderStatus
   q?: string
+  /** 'me', 'unassigned' or an employee id. */
+  assignee?: string
 }
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
@@ -122,6 +188,11 @@ export const login = async (username: string, password: string) =>
 export const changePassword = async (currentPassword: string, newPassword: string) => {
   await api.post('/auth/change-password', { currentPassword, newPassword })
 }
+
+export const getMe = async () => (await api.get<Me>('/auth/me')).data
+
+export const updateProfile = async (data: { fullName: string; email?: string; phone?: string }) =>
+  (await api.put<Me>('/auth/me', data)).data
 
 // ── Public ────────────────────────────────────────────────────────────────────
 
@@ -144,11 +215,45 @@ export const deleteOrder = async (id: string) => {
   await api.delete(`/org/orders/${id}`)
 }
 
-/** Posts a timeline entry and, if `status` is given, changes the order status in the same step. */
+/**
+ * Posts a timeline entry and, if `status` is given, changes the order status in the same step.
+ * `internalNote` entries are visible to the company only.
+ */
 export const addOrderUpdate = async (
   orderId: string,
-  data: { message: string; location?: string; status?: OrderStatus },
+  data: { message: string; location?: string; status?: OrderStatus; internalNote?: boolean },
 ) => (await api.post<Order>(`/org/orders/${orderId}/updates`, data)).data
+
+/** Pass null to unassign. */
+export const assignOrder = async (orderId: string, userId: string | null) =>
+  (await api.patch<Order>(`/org/orders/${orderId}/assign`, { userId })).data
+
+export const getActivity = async (limit = 50) => (await api.get<Activity[]>('/org/activity', { params: { limit } })).data
+
+// ── Team & company ────────────────────────────────────────────────────────────
+
+export const getTeam = async () => (await api.get<Employee[]>('/org/team')).data
+
+export const createEmployee = async (data: {
+  fullName: string; username: string; password: string; email?: string; phone?: string; role: OrgRole
+}) => (await api.post<Employee>('/org/team', data)).data
+
+export const updateEmployee = async (
+  id: string,
+  data: { fullName: string; email?: string; phone?: string; role: OrgRole; active: boolean },
+) => (await api.put<Employee>(`/org/team/${id}`, data)).data
+
+export const resetEmployeePassword = async (id: string, newPassword: string) => {
+  await api.patch(`/org/team/${id}/password`, { newPassword })
+}
+
+export const deleteEmployee = async (id: string) => {
+  await api.delete(`/org/team/${id}`)
+}
+
+export const getCompany = async () => (await api.get<Organization>('/org/company')).data
+
+export const updateCompany = async (data: CompanyInput) => (await api.put<Organization>('/org/company', data)).data
 
 export const updateOrderStatus = async (orderId: string, status: OrderStatus) =>
   (await api.patch<Order>(`/org/orders/${orderId}/status`, { status })).data
@@ -159,14 +264,21 @@ export const getAdminStats = async () => (await api.get<AdminStats>('/admin/stat
 
 export const getOrgs = async () => (await api.get<Organization[]>('/admin/orgs')).data
 
-export const createOrg = async (data: { name: string; username: string; password: string; contactEmail?: string }) =>
-  (await api.post<Organization>('/admin/orgs', data)).data
+export const createOrg = async (data: {
+  name: string; contactEmail?: string; phone?: string; adminFullName: string; adminUsername: string; adminPassword: string
+}) => (await api.post<Organization>('/admin/orgs', data)).data
 
-export const updateOrg = async (id: string, data: { name: string; contactEmail?: string }) =>
+export const updateOrg = async (id: string, data: CompanyInput) =>
   (await api.put<Organization>(`/admin/orgs/${id}`, data)).data
 
-export const resetOrgPassword = async (id: string, newPassword: string) => {
-  await api.patch(`/admin/orgs/${id}/password`, { newPassword })
+export const getOrgUsers = async (orgId: string) => (await api.get<Employee[]>(`/admin/orgs/${orgId}/users`)).data
+
+export const resetUserPassword = async (userId: string, newPassword: string) => {
+  await api.patch(`/admin/users/${userId}/password`, { newPassword })
+}
+
+export const setUserActive = async (userId: string, active: boolean) => {
+  await api.patch(`/admin/users/${userId}/active`, { active })
 }
 
 export const deleteOrg = async (id: string) => {

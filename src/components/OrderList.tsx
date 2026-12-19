@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
-import { AlertTriangle, ArrowRight, CalendarClock, ChevronDown, Mail, MapPin, Phone } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CalendarClock, ChevronDown, Lock, Mail, MapPin, Phone, UserRound } from 'lucide-react'
 import type { Order, OrderStatus } from '../api/client'
+import Avatar from './Avatar'
 import { STATUS, STATUS_ORDER, StatusBadge } from '../lib/status'
 import { formatDate, formatDateTime, isOverdue, timeAgo } from '../lib/format'
 
@@ -19,7 +20,7 @@ export function sortOrders(orders: Order[], sort: SortKey) {
 export function matchesSearch(o: Order, q: string) {
   if (!q) return true
   const needle = q.toLowerCase()
-  return [o.trackingNumber, o.customerName, o.customerPhone, o.customerEmail, o.origin, o.destination, o.organizationName]
+  return [o.trackingNumber, o.customerName, o.customerPhone, o.customerEmail, o.origin, o.destination, o.organizationName, o.assignedTo?.fullName]
     .some((v) => v?.toLowerCase().includes(needle))
 }
 
@@ -82,10 +83,19 @@ export function statusCounts(orders: Order[]) {
   return counts
 }
 
-export function OrderCard({ order, actions, showOrg = false }: { order: Order; actions?: ReactNode; showOrg?: boolean }) {
+export function OrderCard({
+  order, actions, showOrg = false, assignControl,
+}: {
+  order: Order
+  actions?: ReactNode
+  showOrg?: boolean
+  /** Shown in the expanded panel, e.g. a quick-assign dropdown. */
+  assignControl?: ReactNode
+}) {
   const [open, setOpen] = useState(false)
   const overdue = isOverdue(order.estimatedDelivery, order.status)
   const last = order.updates[order.updates.length - 1]
+  const internalCount = order.updates.filter((u) => u.internalNote).length
 
   return (
     <div className="card overflow-hidden transition hover:border-slate-300">
@@ -98,6 +108,15 @@ export function OrderCard({ order, actions, showOrg = false }: { order: Order; a
             {overdue && (
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-600/20 ring-inset">
                 <AlertTriangle className="h-3 w-3" /> Late
+              </span>
+            )}
+            {order.assignedTo ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 py-0.5 pr-2 pl-0.5 text-xs text-slate-600">
+                <Avatar name={order.assignedTo.fullName} size="xs" /> {order.assignedTo.fullName}
+              </span>
+            ) : !showOrg && !['DELIVERED', 'CANCELLED'].includes(order.status) && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-slate-300 px-2 py-0.5 text-xs text-slate-400">
+                <UserRound className="h-3 w-3" /> Unassigned
               </span>
             )}
           </div>
@@ -134,20 +153,29 @@ export function OrderCard({ order, actions, showOrg = false }: { order: Order; a
               <div className={`flex items-center gap-2 ${overdue ? 'text-amber-700' : ''}`}><CalendarClock className="h-4 w-4 text-slate-400" />ETA {formatDate(order.estimatedDelivery)}</div>
             )}
             {order.description && <p className="text-slate-600">{order.description}</p>}
-            <p className="text-xs text-slate-400">Created {formatDateTime(order.createdAt)}</p>
+            <p className="text-xs text-slate-400">
+              Created {formatDateTime(order.createdAt)}{order.createdByName && <> by {order.createdByName}</>}
+            </p>
+            {assignControl && <div className="pt-2">{assignControl}</div>}
           </dl>
           <div>
-            <p className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">Timeline</p>
+            <p className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">
+              Timeline {internalCount > 0 && <span className="font-normal normal-case text-amber-600">· {internalCount} internal</span>}
+            </p>
             {order.updates.length === 0 ? (
               <p className="text-xs text-slate-400">No updates posted yet.</p>
             ) : (
               <ol className="space-y-2.5 border-l-2 border-slate-200 pl-4">
                 {[...order.updates].reverse().map((u) => (
-                  <li key={u.id} className="relative text-xs">
-                    <span className={`absolute top-1 -left-[21px] h-2.5 w-2.5 rounded-full ring-2 ring-slate-50 ${u.status ? STATUS[u.status].dot : 'bg-slate-300'}`} />
-                    <p className="font-medium text-slate-700">{u.message}</p>
+                  <li key={u.id} className={`relative text-xs ${u.internalNote ? '-ml-1 rounded-lg bg-amber-50 px-2 py-1' : ''}`}>
+                    <span className={`absolute top-1.5 h-2.5 w-2.5 rounded-full ring-2 ring-slate-50 ${u.internalNote ? '-left-[17px] bg-amber-400' : `-left-[21px] ${u.status ? STATUS[u.status].dot : 'bg-slate-300'}`}`} />
+                    <p className="font-medium text-slate-700">
+                      {u.internalNote && <Lock className="mr-1 inline h-3 w-3 text-amber-600" aria-label="Internal note" />}
+                      {u.message}
+                    </p>
                     <p className="text-slate-400">
                       {formatDateTime(u.createdAt)}
+                      {u.authorName && <> · {u.authorName}</>}
                       {u.location && <><MapPin className="ml-2 inline h-3 w-3" /> {u.location}</>}
                     </p>
                   </li>

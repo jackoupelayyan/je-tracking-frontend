@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react'
-import { Check, ExternalLink } from 'lucide-react'
-import { errorMessage, type Order, type OrderInput, type OrderStatus } from '../api/client'
+import { Check, ExternalLink, Lock } from 'lucide-react'
+import { errorMessage, type Employee, type Order, type OrderInput, type OrderStatus } from '../api/client'
+import { ROLE_META } from '../lib/roles'
 import { STATUS, STATUS_ORDER } from '../lib/status'
 import { trackingUrl } from '../lib/format'
 import Modal from './Modal'
 import { CopyButton, ErrorBanner } from './ui'
 
-const emptyForm = { customerName: '', customerPhone: '', customerEmail: '', origin: '', destination: '', description: '', estimatedDelivery: '' }
+const emptyForm = { customerName: '', customerPhone: '', customerEmail: '', origin: '', destination: '', description: '', estimatedDelivery: '', assignedToId: '' }
 type FormState = typeof emptyForm
 
 const fromOrder = (o: Order): FormState => ({
@@ -17,6 +18,7 @@ const fromOrder = (o: Order): FormState => ({
   destination: o.destination,
   description: o.description ?? '',
   estimatedDelivery: o.estimatedDelivery ?? '',
+  assignedToId: o.assignedTo?.id ?? '',
 })
 
 const toInput = (f: FormState): OrderInput => ({
@@ -27,13 +29,16 @@ const toInput = (f: FormState): OrderInput => ({
   destination: f.destination.trim(),
   description: f.description.trim() || undefined,
   estimatedDelivery: f.estimatedDelivery || undefined,
+  assignedToId: f.assignedToId || undefined,
 })
 
 /** Create (order = undefined) or edit an order. Mount it fresh each time it opens. */
 export function OrderFormModal({
-  order, onClose, onSubmit,
+  order, team, onClose, onSubmit,
 }: {
   order?: Order
+  /** Employees who can be assigned. */
+  team: Employee[]
   onClose: () => void
   onSubmit: (input: OrderInput) => Promise<Order>
 }) {
@@ -115,6 +120,10 @@ export function OrderFormModal({
             <label className="label" htmlFor="f-eta">Estimated delivery</label>
             <input id="f-eta" type="date" className="input" value={form.estimatedDelivery} onChange={set('estimatedDelivery')} />
           </div>
+          <div>
+            <label className="label" htmlFor="f-assignee">Assigned to</label>
+            <AssigneeSelect id="f-assignee" team={team} value={form.assignedToId} onChange={(v) => setForm((f) => ({ ...f, assignedToId: v }))} />
+          </div>
           <div className="sm:col-span-2">
             <label className="label" htmlFor="f-desc">Description</label>
             <textarea id="f-desc" rows={2} className="input resize-none" value={form.description} onChange={set('description')} placeholder="Electronics – handle with care" maxLength={2000} />
@@ -130,15 +139,42 @@ export function OrderFormModal({
   )
 }
 
+/** Active employees, drivers first. Keeps a deactivated current assignee visible so the value isn't lost silently. */
+export function AssigneeSelect({
+  id, team, value, onChange, className = 'input',
+}: {
+  id?: string
+  team: Employee[]
+  value: string
+  onChange: (id: string) => void
+  className?: string
+}) {
+  const rank = { DRIVER: 0, DISPATCHER: 1, ORG_ADMIN: 2 }
+  const options = team
+    .filter((e) => e.active || e.id === value)
+    .sort((a, b) => rank[a.role] - rank[b.role] || a.fullName.localeCompare(b.fullName))
+  return (
+    <select id={id} className={className} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">Unassigned</option>
+      {options.map((e) => (
+        <option key={e.id} value={e.id}>
+          {e.fullName} · {ROLE_META[e.role].label}{e.role === 'DRIVER' ? ` (${e.activeAssigned} active)` : ''}{e.active ? '' : ' (deactivated)'}
+        </option>
+      ))}
+    </select>
+  )
+}
+
 /** Post a timeline update, optionally moving the order to a new status. */
 export function UpdateModal({
   order, onClose, onSubmit,
 }: {
   order: Order
   onClose: () => void
-  onSubmit: (data: { message: string; location?: string; status?: OrderStatus }) => Promise<unknown>
+  onSubmit: (data: { message: string; location?: string; status?: OrderStatus; internalNote?: boolean }) => Promise<unknown>
 }) {
   const [status, setStatus] = useState<OrderStatus>(order.status)
+  const [internal, setInternal] = useState(false)
   const [message, setMessage] = useState('')
   const [location, setLocation] = useState('')
   const [error, setError] = useState('')
@@ -156,7 +192,12 @@ export function UpdateModal({
     setBusy(true)
     setError('')
     try {
-      await onSubmit({ message: message.trim(), location: location.trim() || undefined, status: status !== order.status ? status : undefined })
+      await onSubmit({
+        message: message.trim(),
+        location: location.trim() || undefined,
+        status: !internal && status !== order.status ? status : undefined,
+        internalNote: internal,
+      })
       onClose()
     } catch (err) {
       setError(errorMessage(err))
@@ -168,7 +209,15 @@ export function UpdateModal({
     <Modal open onClose={onClose} title="Post update" subtitle={<><span className="font-mono">{order.trackingNumber}</span> · {order.customerName}</>}>
       <form onSubmit={submit} className="space-y-4 p-5">
         {error && <ErrorBanner message={error} />}
-        <div>
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm font-medium">
+          <button type="button" onClick={() => setInternal(false)} className={`rounded-lg py-2 ${!internal ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
+            Customer update
+          </button>
+          <button type="button" onClick={() => { setInternal(true); setStatus(order.status) }} className={`flex items-center justify-center gap-1.5 rounded-lg py-2 ${internal ? 'bg-white text-amber-700 shadow-sm' : 'text-slate-500'}`}>
+            <Lock className="h-3.5 w-3.5" /> Internal note
+          </button>
+        </div>
+        {!internal && <div>
           <span className="label">Status</span>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {STATUS_ORDER.map((s) => {
@@ -193,17 +242,21 @@ export function UpdateModal({
           {status !== order.status && (
             <p className="mt-2 text-xs text-blue-600">Status will change from {STATUS[order.status].label} to {STATUS[status].label}.</p>
           )}
-        </div>
+        </div>}
         <div>
           <label className="label" htmlFor="u-msg">Message *</label>
-          <textarea id="u-msg" rows={3} className="input resize-none" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Package arrived at sorting facility…" required maxLength={2000} />
+          <textarea id="u-msg" rows={3} className="input resize-none" value={message} onChange={(e) => setMessage(e.target.value)} placeholder={internal ? 'e.g. Customer asked us to call before arriving' : 'Package arrived at sorting facility…'} required maxLength={2000} />
         </div>
         <div>
           <label className="label" htmlFor="u-loc">Location</label>
           <input id="u-loc" className="input" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Chicago, IL" maxLength={200} />
         </div>
-        <p className="text-xs text-slate-400">This appears on the customer's public tracking page.</p>
-        <button className="btn-primary w-full py-3" disabled={busy}>{busy ? 'Posting…' : 'Post update'}</button>
+        <p className={`text-xs ${internal ? 'text-amber-700' : 'text-slate-400'}`}>
+          {internal ? 'Only your company sees internal notes. Customers never do.' : "This appears on the customer's public tracking page."}
+        </p>
+        <button className={`w-full py-3 ${internal ? 'btn bg-amber-500 text-white hover:bg-amber-600' : 'btn-primary'}`} disabled={busy}>
+          {busy ? 'Posting…' : internal ? 'Add internal note' : 'Post update'}
+        </button>
       </form>
     </Modal>
   )

@@ -15,17 +15,19 @@ The official web frontend for the **JE** real-time order tracking and logistics 
   - Full tracking history with locations; refreshes itself every 30 s while the parcel is moving.
   - Copy / native share buttons and a "recent searches" list.
   - Privacy: customer phone and email are never shown publicly.
-- 🏢 **Organization dashboard (`/org`)**
-  - Live stats (total, in progress, out for delivery, delivered this week, running late).
-  - Search, status filter chips with counts, sorting, CSV export.
-  - Create, edit and delete orders (phone, email, ETA, description).
-  - One dialog to post a timeline update **and** change status, with suggested messages.
-  - Copy tracking link / open public page per order.
+- 🏢 **Company dashboard (`/org`)** — every employee signs in with their own account
+  - **Roles:** *Admin* (everything + team & company settings), *Dispatcher* (create, edit, assign orders), *Driver* ("My deliveries": only orders assigned to them).
+  - **Orders:** live stats (incl. unassigned, running late), search, status chips, filter by assignee, sorting, CSV export, create/edit/delete, quick-assign from the card, one dialog to post an update and change status.
+  - **Internal notes:** company-only notes on an order; customers never see them or employee names.
+  - **Team:** add employees with a role and a generated temporary password, edit, change role, deactivate (signs them out immediately), reset passwords, remove; per-person stats and last sign-in; jump to someone's orders.
+  - **Activity:** who did what on which order, grouped by day.
+  - **Company:** name, contact email, phone and address (admins edit, others view).
 - 🔑 **Super admin (`/admin`)**
   - Platform stats and an orders-by-status breakdown.
-  - Create, edit and delete organizations (shows order counts), reset passwords with a generator.
-  - All orders across organizations with search, status / organization filters and CSV export.
-- 🔐 **Accounts** — change your own password, automatic sign-out when the session expires, role-aware redirects.
+  - Create companies together with their first admin account; edit and delete them.
+  - See each company's employees, reset passwords, deactivate or reactivate accounts.
+  - All orders across companies with search, status / company filters and CSV export.
+- 🔐 **Accounts** — edit your own profile and password, automatic sign-out when the session expires or the account is deactivated, role-aware redirects.
 - 📱 Responsive on phones; toasts, confirm dialogs, keyboard (Esc) friendly modals.
 
 ---
@@ -79,7 +81,7 @@ To serve `dist/` from another host, either proxy `/api` to the backend or build 
 | `/track` | Public tracking lookup form |
 | `/track/:trackingNumber` | Public order timeline & live details |
 | `/login` | Unified staff login (redirects by role) |
-| `/org` | Organization shipment management |
+| `/org` | Company dashboard (`?tab=orders\|team\|activity\|company`) |
 | `/admin` | Super Admin platform control panel |
 
 ---
