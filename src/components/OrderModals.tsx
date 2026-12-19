@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { Check, ExternalLink, Lock } from 'lucide-react'
-import { errorMessage, type Employee, type Order, type OrderInput, type OrderStatus } from '../api/client'
+import { errorMessage, type Employee, type Order, type OrderInput, type OrderStatus, type Team } from '../api/client'
 import { ROLE_META } from '../lib/roles'
 import { STATUS, STATUS_ORDER } from '../lib/status'
 import { trackingUrl } from '../lib/format'
 import Modal from './Modal'
 import { CopyButton, ErrorBanner } from './ui'
 
-const emptyForm = { customerName: '', customerPhone: '', customerEmail: '', origin: '', destination: '', description: '', estimatedDelivery: '', assignedToId: '' }
+const emptyForm = { customerName: '', customerPhone: '', customerEmail: '', origin: '', destination: '', description: '', estimatedDelivery: '', assignedToId: '', teamId: '' }
 type FormState = typeof emptyForm
 
 const fromOrder = (o: Order): FormState => ({
@@ -19,6 +19,7 @@ const fromOrder = (o: Order): FormState => ({
   description: o.description ?? '',
   estimatedDelivery: o.estimatedDelivery ?? '',
   assignedToId: o.assignedTo?.id ?? '',
+  teamId: o.team?.id ?? '',
 })
 
 const toInput = (f: FormState): OrderInput => ({
@@ -30,15 +31,17 @@ const toInput = (f: FormState): OrderInput => ({
   description: f.description.trim() || undefined,
   estimatedDelivery: f.estimatedDelivery || undefined,
   assignedToId: f.assignedToId || undefined,
+  teamId: f.teamId || undefined,
 })
 
 /** Create (order = undefined) or edit an order. Mount it fresh each time it opens. */
 export function OrderFormModal({
-  order, team, onClose, onSubmit,
+  order, team, teams, onClose, onSubmit,
 }: {
   order?: Order
   /** Employees who can be assigned. */
   team: Employee[]
+  teams: Team[]
   onClose: () => void
   onSubmit: (input: OrderInput) => Promise<Order>
 }) {
@@ -124,6 +127,15 @@ export function OrderFormModal({
             <label className="label" htmlFor="f-assignee">Assigned to</label>
             <AssigneeSelect id="f-assignee" team={team} value={form.assignedToId} onChange={(v) => setForm((f) => ({ ...f, assignedToId: v }))} />
           </div>
+          {teams.length > 0 && (
+            <div>
+              <label className="label" htmlFor="f-team">Team</label>
+              <select id="f-team" className="input" value={form.teamId} onChange={set('teamId')}>
+                <option value="">No team</option>
+                {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </div>
+          )}
           <div className="sm:col-span-2">
             <label className="label" htmlFor="f-desc">Description</label>
             <textarea id="f-desc" rows={2} className="input resize-none" value={form.description} onChange={set('description')} placeholder="Electronics – handle with care" maxLength={2000} />

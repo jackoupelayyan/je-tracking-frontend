@@ -19,13 +19,15 @@ The official web frontend for the **JE** real-time order tracking and logistics 
   - **Roles:** *Admin* (everything + team & company settings), *Dispatcher* (create, edit, assign orders), *Driver* ("My deliveries": only orders assigned to them).
   - **Orders:** live stats (incl. unassigned, running late), search, status chips, filter by assignee, sorting, CSV export, create/edit/delete, quick-assign from the card, one dialog to post an update and change status.
   - **Internal notes:** company-only notes on an order; customers never see them or employee names.
-  - **Team:** add employees with a role and a generated temporary password, edit, change role, deactivate (signs them out immediately), reset passwords, remove; per-person stats and last sign-in; jump to someone's orders.
+  - **Team → People:** add employees with a role and a generated temporary password (as many admins as you like), edit, change role, deactivate (signs them out immediately), reset passwords, remove; per-person stats, teams and last sign-in; message them or jump to their orders.
+  - **Team → Teams:** create teams (regions, shifts…), pick members, see active orders; give orders to a team and filter by team.
+  - **Chat:** company-wide *General*, a channel per team, and private direct messages. Unread badge on the tab, new messages appear within ~3 s, Enter to send, load older history, delete your own messages; works on phones.
   - **Activity:** who did what on which order, grouped by day.
   - **Company:** name, contact email, phone and address (admins edit, others view).
 - 🔑 **Super admin (`/admin`)**
   - Platform stats and an orders-by-status breakdown.
   - Create companies together with their first admin account; edit and delete them.
-  - See each company's employees, reset passwords, deactivate or reactivate accounts.
+  - See each company's employees, add another admin, reset passwords, deactivate or reactivate accounts.
   - All orders across companies with search, status / company filters and CSV export.
 - 🔐 **Accounts** — edit your own profile and password, automatic sign-out when the session expires or the account is deactivated, role-aware redirects.
 - 📱 Responsive on phones; toasts, confirm dialogs, keyboard (Esc) friendly modals.
@@ -81,7 +83,7 @@ To serve `dist/` from another host, either proxy `/api` to the backend or build 
 | `/track` | Public tracking lookup form |
 | `/track/:trackingNumber` | Public order timeline & live details |
 | `/login` | Unified staff login (redirects by role) |
-| `/org` | Company dashboard (`?tab=orders\|team\|activity\|company`) |
+| `/org` | Company dashboard (`?tab=orders\|team\|chat\|activity\|company`) |
 | `/admin` | Super Admin platform control panel |
 
 ---

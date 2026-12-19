@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, Download, ExternalLink, Package, Pencil, Plus, Send, Trash2, Truck, UserRoundX, TrendingUp } from 'lucide-react'
 import {
   addOrderUpdate, assignOrder, createOrder, deleteOrder, errorMessage, getMyOrders, getOrgStats, updateOrder,
-  type Employee, type Order, type OrderStatus,
+  type Employee, type Order, type OrderStatus, type Team,
 } from '../../api/client'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../components/Toast'
@@ -18,7 +18,7 @@ import { canManageOrders } from '../../lib/roles'
 
 type Dialog = { kind: 'create' } | { kind: 'edit' | 'update' | 'delete'; order: Order } | null
 
-export default function OrdersTab({ team, myId }: { team: Employee[]; myId?: string }) {
+export default function OrdersTab({ team, teams, myId }: { team: Employee[]; teams: Team[]; myId?: string }) {
   const { role } = useAuth()
   const manager = canManageOrders(role)
   const toast = useToast()
@@ -32,6 +32,8 @@ export default function OrdersTab({ team, myId }: { team: Employee[]; myId?: str
   // In the URL so the Team tab can link to "orders assigned to X".
   const assignee = params.get('assignee') ?? ''
   const setAssignee = (v: string) => setParams((p) => { if (v) p.set('assignee', v); else p.delete('assignee'); return p }, { replace: true })
+  const teamFilter = params.get('team') ?? ''
+  const setTeamFilter = (v: string) => setParams((p) => { if (v) p.set('team', v); else p.delete('team'); return p }, { replace: true })
 
   const ordersQ = useQuery({ queryKey: ['org', 'orders'], queryFn: () => getMyOrders(), refetchInterval: 60_000 })
   const statsQ = useQuery({ queryKey: ['org', 'stats'], queryFn: getOrgStats, refetchInterval: 60_000 })
@@ -39,8 +41,8 @@ export default function OrdersTab({ team, myId }: { team: Employee[]; myId?: str
 
   const orders = useMemo(() => ordersQ.data ?? [], [ordersQ.data])
   const searched = useMemo(
-    () => orders.filter((o) => matchesSearch(o, search.trim()) && matchesAssignee(o, assignee, myId)),
-    [orders, search, assignee, myId],
+    () => orders.filter((o) => matchesSearch(o, search.trim()) && matchesAssignee(o, assignee, myId) && (!teamFilter || o.team?.id === teamFilter)),
+    [orders, search, assignee, myId, teamFilter],
   )
   const visible = useMemo(
     () => sortOrders(status === 'ALL' ? searched : searched.filter((o) => o.status === status), sort),
@@ -84,6 +86,12 @@ export default function OrdersTab({ team, myId }: { team: Employee[]; myId?: str
         counts={counts}
         right={
           <>
+            {teams.length > 0 && (
+              <select className="input w-auto max-w-40" value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)} aria-label="Filter by team">
+                <option value="">All teams</option>
+                {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            )}
             {manager && (
               <select className="input w-auto max-w-44" value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-label="Filter by assignee">
                 <option value="">Everyone</option>
@@ -120,7 +128,7 @@ export default function OrdersTab({ team, myId }: { team: Employee[]; myId?: str
       ) : visible.length === 0 ? (
         <EmptyState icon={Package} title="No matching orders">
           Try a different search or filter.
-          {assignee && <div className="mt-3"><button className="btn-secondary" onClick={() => setAssignee('')}>Show everyone's orders</button></div>}
+          {(assignee || teamFilter) && <div className="mt-3"><button className="btn-secondary" onClick={() => { setAssignee(''); setTeamFilter('') }}>Clear filters</button></div>}
         </EmptyState>
       ) : (
         <div className="space-y-3">
@@ -168,6 +176,7 @@ export default function OrdersTab({ team, myId }: { team: Employee[]; myId?: str
       {dialog?.kind === 'create' && (
         <OrderFormModal
           team={team}
+          teams={teams}
           onClose={() => setDialog(null)}
           onSubmit={async (input) => { const o = await createOrder(input); refresh(); return o }}
         />
@@ -176,6 +185,7 @@ export default function OrdersTab({ team, myId }: { team: Employee[]; myId?: str
         <OrderFormModal
           order={dialog.order}
           team={team}
+          teams={teams}
           onClose={() => setDialog(null)}
           onSubmit={async (input) => { const o = await updateOrder(dialog.order.id, input); toast('Order saved'); refresh(); return o }}
         />

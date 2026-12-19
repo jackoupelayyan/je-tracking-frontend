@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, Download, Package, Pencil, Plus, RefreshCw, Trash2, TrendingUp, Truck, Users } from 'lucide-react'
 import {
-  createOrg, deleteOrg, errorMessage, getAdminStats, getAllOrders, getOrgUsers, getOrgs, resetUserPassword, setUserActive, updateOrg,
+  addOrgUser, createOrg, deleteOrg, errorMessage, getAdminStats, getAllOrders, getOrgUsers, getOrgs, resetUserPassword, setUserActive, updateOrg,
   type AdminStats, type Employee, type Organization, type OrderStatus,
 } from '../api/client'
 import ResetPasswordModal, { generatePassword } from '../components/ResetPasswordModal'
@@ -321,6 +321,7 @@ function PeopleModal({ org, onClose }: { org: Organization; onClose: () => void 
   const qc = useQueryClient()
   const q = useQuery({ queryKey: ['admin', 'org-users', org.id], queryFn: () => getOrgUsers(org.id) })
   const [resetFor, setResetFor] = useState<Employee | null>(null)
+  const [adding, setAdding] = useState(false)
   const toggle = useMutation({
     mutationFn: (e: Employee) => setUserActive(e.id, !e.active),
     onSuccess: (_, e) => { toast(`${e.fullName} ${e.active ? 'deactivated' : 'reactivated'}`); qc.invalidateQueries({ queryKey: ['admin'] }) },
@@ -329,7 +330,11 @@ function PeopleModal({ org, onClose }: { org: Organization; onClose: () => void 
 
   return (
     <>
-      <Modal open={!resetFor} onClose={onClose} title={`${org.name} · employees`} subtitle={`${org.employeeCount} accounts`} size="lg">
+      <Modal open={!resetFor && !adding} onClose={onClose} title={`${org.name} · employees`} subtitle={`${q.data?.length ?? org.employeeCount} accounts`} size="lg">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3 text-xs text-slate-500">
+          <span>A company can have several admins. Add one here if they lost access to theirs.</span>
+          <button className="btn-secondary shrink-0 px-3 py-1.5 text-xs" onClick={() => setAdding(true)}><Plus className="h-3.5 w-3.5" /> Add admin</button>
+        </div>
         {q.isLoading ? (
           <div className="flex justify-center p-10"><Spinner /></div>
         ) : q.error ? (
@@ -356,6 +361,13 @@ function PeopleModal({ org, onClose }: { org: Organization; onClose: () => void 
           </ul>
         )}
       </Modal>
+      {adding && (
+        <AddAdminModal
+          org={org}
+          onClose={() => setAdding(false)}
+          onAdded={(name) => { toast(`${name} added as an admin of ${org.name}`); qc.invalidateQueries({ queryKey: ['admin'] }) }}
+        />
+      )}
       {resetFor && (
         <ResetPasswordModal
           name={resetFor.fullName}
@@ -365,5 +377,54 @@ function PeopleModal({ org, onClose }: { org: Organization; onClose: () => void 
         />
       )}
     </>
+  )
+}
+
+function AddAdminModal({ org, onClose, onAdded }: { org: Organization; onClose: () => void; onAdded: (name: string) => void }) {
+  const [form, setForm] = useState({ fullName: '', username: '', password: generatePassword(), email: '' })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }))
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await addOrgUser(org.id, { ...form, username: form.username.trim(), email: form.email.trim() || undefined, role: 'ORG_ADMIN' })
+      onAdded(form.fullName)
+      onClose()
+    } catch (err) {
+      setError(errorMessage(err))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Add admin" subtitle={org.name} size="sm">
+      <form onSubmit={submit} className="space-y-4 p-5">
+        {error && <ErrorBanner message={error} />}
+        <div>
+          <label className="label" htmlFor="a-name">Full name *</label>
+          <input id="a-name" className="input" value={form.fullName} onChange={set('fullName')} required maxLength={120} />
+        </div>
+        <div>
+          <label className="label" htmlFor="a-email">Email</label>
+          <input id="a-email" type="email" className="input" value={form.email} onChange={set('email')} />
+        </div>
+        <div>
+          <label className="label" htmlFor="a-user">Username *</label>
+          <input id="a-user" className="input" value={form.username} onChange={set('username')} required pattern="[a-zA-Z0-9_.\-]{3,40}" title="3-40 letters, digits, '.', '_' or '-'" autoComplete="off" />
+        </div>
+        <div>
+          <label className="label" htmlFor="a-pw">Temporary password *</label>
+          <div className="flex gap-1">
+            <input id="a-pw" className="input font-mono" value={form.password} onChange={set('password')} required minLength={8} autoComplete="off" />
+            <CopyButton text={form.password} className="btn-secondary shrink-0 px-3" title="Copy password" />
+          </div>
+        </div>
+        <button className="btn-primary w-full py-3" disabled={busy}>{busy ? 'Adding…' : 'Add admin'}</button>
+      </form>
+    </Modal>
   )
 }

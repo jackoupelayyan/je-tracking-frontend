@@ -20,7 +20,7 @@ export function sortOrders(orders: Order[], sort: SortKey) {
 export function matchesSearch(o: Order, q: string) {
   if (!q) return true
   const needle = q.toLowerCase()
-  return [o.trackingNumber, o.customerName, o.customerPhone, o.customerEmail, o.origin, o.destination, o.organizationName, o.assignedTo?.fullName]
+  return [o.trackingNumber, o.customerName, o.customerPhone, o.customerEmail, o.origin, o.destination, o.organizationName, o.assignedTo?.fullName, o.team?.name]
     .some((v) => v?.toLowerCase().includes(needle))
 }
 
@@ -109,6 +109,9 @@ export function OrderCard({
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-600/20 ring-inset">
                 <AlertTriangle className="h-3 w-3" /> Late
               </span>
+            )}
+            {order.team && (
+              <span className="rounded-md bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-700">{order.team.name}</span>
             )}
             {order.assignedTo ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 py-0.5 pr-2 pl-0.5 text-xs text-slate-600">

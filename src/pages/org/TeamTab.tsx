@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, Package, Pencil, Trash2, UserPlus, Users } from 'lucide-react'
+import { KeyRound, MessageSquare, Package, Pencil, Trash2, UserPlus, Users } from 'lucide-react'
 import {
   createEmployee, deleteEmployee, errorMessage, resetEmployeePassword, updateEmployee,
-  type Employee, type OrgRole,
+  type Employee, type OrgRole, type Team,
 } from '../../api/client'
+import TeamsSection from './TeamsSection'
 import { useToast } from '../../components/Toast'
 import Modal, { ConfirmModal } from '../../components/Modal'
 import ResetPasswordModal, { generatePassword } from '../../components/ResetPasswordModal'
@@ -15,16 +16,59 @@ import { timeAgo } from '../../lib/format'
 
 type Dialog = { kind: 'create' } | { kind: 'edit' | 'password' | 'delete'; emp: Employee } | null
 
-export default function TeamTab({
-  team, loading, error, canManage, myId, onViewOrders,
-}: {
+export default function TeamTab(props: {
   team: Employee[]
+  teams: Team[]
+  teamsLoading: boolean
+  teamsError: unknown
   loading: boolean
   error: unknown
   canManage: boolean
   myId?: string
   /** Omitted for drivers, who only see their own orders. */
   onViewOrders?: (employeeId: string) => void
+  onViewTeamOrders?: (teamId: string) => void
+  onMessage: (employeeId: string) => void
+  onOpenChat: (teamId: string) => void
+}) {
+  const [view, setView] = useState<'people' | 'teams'>('people')
+  return (
+    <div>
+      <div className="mb-5 grid w-fit grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm font-medium">
+        <button onClick={() => setView('people')} className={`rounded-lg px-4 py-1.5 ${view === 'people' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
+          People ({props.team.filter((e) => e.active).length})
+        </button>
+        <button onClick={() => setView('teams')} className={`rounded-lg px-4 py-1.5 ${view === 'teams' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
+          Teams ({props.teams.length})
+        </button>
+      </div>
+      {view === 'people' ? (
+        <PeopleSection {...props} />
+      ) : (
+        <TeamsSection
+          teams={props.teams}
+          employees={props.team}
+          loading={props.teamsLoading}
+          error={props.teamsError}
+          canManage={props.canManage}
+          onViewOrders={props.onViewTeamOrders}
+          onOpenChat={props.onOpenChat}
+        />
+      )}
+    </div>
+  )
+}
+
+function PeopleSection({
+  team, loading, error, canManage, myId, onViewOrders, onMessage,
+}: {
+  team: Employee[]
+  loading: boolean
+  error: unknown
+  canManage: boolean
+  myId?: string
+  onViewOrders?: (employeeId: string) => void
+  onMessage: (employeeId: string) => void
 }) {
   const qc = useQueryClient()
   const toast = useToast()
@@ -108,6 +152,11 @@ export default function TeamTab({
                 <p className="truncate text-xs text-slate-500">
                   @{emp.username}{emp.phone && <> · {emp.phone}</>}{emp.email && <> · {emp.email}</>}
                 </p>
+                {emp.teams.length > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {emp.teams.map((t) => <span key={t.id} className="rounded-md bg-violet-50 px-1.5 py-0.5 text-[11px] font-medium text-violet-700">{t.name}</span>)}
+                  </div>
+                )}
                 <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
                   <span><b className="text-slate-700 tabular-nums">{emp.activeAssigned}</b> active</span>
                   <span><b className="text-slate-700 tabular-nums">{emp.delivered}</b> delivered</span>
@@ -115,6 +164,11 @@ export default function TeamTab({
                   <span className="text-slate-400">{emp.lastLoginAt ? `Last sign-in ${timeAgo(emp.lastLoginAt)}` : 'Never signed in'}</span>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1">
+                  {emp.id !== myId && emp.active && (
+                    <button className="btn-ghost px-2 py-1 text-xs" onClick={() => onMessage(emp.id)}>
+                      <MessageSquare className="h-3.5 w-3.5" /> Message
+                    </button>
+                  )}
                   {onViewOrders && (
                     <button className="btn-ghost px-2 py-1 text-xs" onClick={() => onViewOrders(emp.id)}>
                       <Package className="h-3.5 w-3.5" /> Their orders

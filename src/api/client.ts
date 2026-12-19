@@ -57,6 +57,44 @@ export interface UserSummary {
   username: string
 }
 
+export interface TeamSummary {
+  id: string
+  name: string
+}
+
+export interface Team {
+  id: string
+  name: string
+  description: string | null
+  members: UserSummary[]
+  activeOrders: number
+  createdAt: string
+}
+
+export type ChannelType = 'GENERAL' | 'TEAM' | 'DIRECT'
+
+export interface ChatMessage {
+  id: string
+  channelId: string
+  authorId: string | null
+  /** Null when the author's account was removed. */
+  authorName: string | null
+  body: string
+  /** Server time as sent; pass it back unchanged for `after` / `before`. */
+  createdAt: string
+}
+
+export interface Channel {
+  id: string
+  type: ChannelType
+  name: string
+  teamId: string | null
+  directUser: UserSummary | null
+  memberCount: number
+  unread: number
+  lastMessage: ChatMessage | null
+}
+
 export interface PublicOrder {
   trackingNumber: string
   organizationName: string
@@ -76,6 +114,7 @@ export interface Order extends PublicOrder {
   customerPhone: string | null
   customerEmail: string | null
   assignedTo: UserSummary | null
+  team: TeamSummary | null
   createdByName: string | null
 }
 
@@ -88,6 +127,7 @@ export interface OrderInput {
   description?: string
   estimatedDelivery?: string
   assignedToId?: string
+  teamId?: string
 }
 
 export interface Organization {
@@ -122,6 +162,7 @@ export interface Employee {
   activeAssigned: number
   delivered: number
   updatesPosted: number
+  teams: TeamSummary[]
 }
 
 export interface Activity {
@@ -251,6 +292,39 @@ export const deleteEmployee = async (id: string) => {
   await api.delete(`/org/team/${id}`)
 }
 
+export const getTeams = async () => (await api.get<Team[]>('/org/teams')).data
+
+export const createTeam = async (data: { name: string; description?: string; memberIds: string[] }) =>
+  (await api.post<Team>('/org/teams', data)).data
+
+export const updateTeam = async (id: string, data: { name: string; description?: string; memberIds: string[] }) =>
+  (await api.put<Team>(`/org/teams/${id}`, data)).data
+
+export const deleteTeam = async (id: string) => {
+  await api.delete(`/org/teams/${id}`)
+}
+
+// ── Chat ──────────────────────────────────────────────────────────────────────
+
+export const getChannels = async () => (await api.get<Channel[]>('/org/chat/channels')).data
+
+export const openDirect = async (userId: string) => (await api.post<Channel>('/org/chat/direct', { userId })).data
+
+/** Newest page by default; `before` for older history; `after` to fetch only new messages. */
+export const getMessages = async (channelId: string, opts: { after?: string; before?: string; limit?: number } = {}) =>
+  (await api.get<{ messages: ChatMessage[]; hasMore: boolean }>(`/org/chat/channels/${channelId}/messages`, { params: opts })).data
+
+export const postMessage = async (channelId: string, body: string) =>
+  (await api.post<ChatMessage>(`/org/chat/channels/${channelId}/messages`, { body })).data
+
+export const markChannelRead = async (channelId: string) => {
+  await api.post(`/org/chat/channels/${channelId}/read`)
+}
+
+export const deleteMessage = async (id: string) => {
+  await api.delete(`/org/chat/messages/${id}`)
+}
+
 export const getCompany = async () => (await api.get<Organization>('/org/company')).data
 
 export const updateCompany = async (data: CompanyInput) => (await api.put<Organization>('/org/company', data)).data
@@ -272,6 +346,10 @@ export const updateOrg = async (id: string, data: CompanyInput) =>
   (await api.put<Organization>(`/admin/orgs/${id}`, data)).data
 
 export const getOrgUsers = async (orgId: string) => (await api.get<Employee[]>(`/admin/orgs/${orgId}/users`)).data
+
+export const addOrgUser = async (orgId: string, data: {
+  fullName: string; username: string; password: string; email?: string; phone?: string; role: OrgRole
+}) => (await api.post<Employee>(`/admin/orgs/${orgId}/users`, data)).data
 
 export const resetUserPassword = async (userId: string, newPassword: string) => {
   await api.patch(`/admin/users/${userId}/password`, { newPassword })
