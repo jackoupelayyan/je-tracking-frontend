@@ -1,284 +1,331 @@
-import React, { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext'
+import { useMemo, useState, type FormEvent } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Building2, Download, KeyRound, Package, Pencil, Plus, RefreshCw, Trash2, TrendingUp, Truck } from 'lucide-react'
 import {
-  getOrgs, createOrg, deleteOrg, getAllOrders,
-  type Organization, type Order, type OrderStatus
+  createOrg, deleteOrg, errorMessage, getAdminStats, getAllOrders, getOrgs, resetOrgPassword, updateOrg,
+  type AdminStats, type Organization, type OrderStatus,
 } from '../api/client'
-import {
-  Plus, RefreshCw, Trash2, LogOut, Building2,
-  X, AlertCircle, Search, ChevronDown, ChevronUp
-} from 'lucide-react'
-import Logo from '../components/Logo'
-
-const STATUS_COLORS: Record<OrderStatus, string> = {
-  PENDING: 'bg-yellow-100 text-yellow-800',
-  IN_TRANSIT: 'bg-blue-100 text-blue-800',
-  OUT_FOR_DELIVERY: 'bg-purple-100 text-purple-800',
-  DELIVERED: 'bg-green-100 text-green-800',
-  CANCELLED: 'bg-red-100 text-red-800',
-}
+import { useToast } from '../components/Toast'
+import AppHeader from '../components/AppHeader'
+import Modal, { ConfirmModal } from '../components/Modal'
+import { FilterBar, OrderCard, matchesSearch, sortOrders, statusCounts, type SortKey } from '../components/OrderList'
+import { EmptyState, ErrorBanner, Spinner, StatCard } from '../components/ui'
+import { STATUS, STATUS_ORDER } from '../lib/status'
+import { downloadOrdersCsv } from '../lib/csv'
 
 type Tab = 'orgs' | 'orders'
+type Dialog = { kind: 'create' } | { kind: 'edit' | 'password' | 'delete'; org: Organization } | null
 
 export default function AdminDashboard() {
-  const { logout } = useAuth()
-  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const toast = useToast()
   const [tab, setTab] = useState<Tab>('orgs')
+  const [dialog, setDialog] = useState<Dialog>(null)
 
-  const [orgs, setOrgs] = useState<Organization[]>([])
-  const [orders, setOrders] = useState<Order[]>([])
-  const [loading, setLoading] = useState(true)
-  const [showCreateOrg, setShowCreateOrg] = useState(false)
-  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null)
-  const [orderSearch, setOrderSearch] = useState('')
+  const orgsQ = useQuery({ queryKey: ['admin', 'orgs'], queryFn: getOrgs })
+  const ordersQ = useQuery({ queryKey: ['admin', 'orders'], queryFn: () => getAllOrders(), refetchInterval: 60_000 })
+  const statsQ = useQuery({ queryKey: ['admin', 'stats'], queryFn: getAdminStats, refetchInterval: 60_000 })
+  const refresh = () => qc.invalidateQueries({ queryKey: ['admin'] })
 
-  // Create org form
-  const [orgForm, setOrgForm] = useState({ name: '', username: '', password: '' })
-  const [creating, setCreating] = useState(false)
-  const [createError, setCreateError] = useState('')
-  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
+  const stats = statsQ.data
+  const active = stats ? stats.byStatus.PENDING + stats.byStatus.IN_TRANSIT + stats.byStatus.OUT_FOR_DELIVERY : undefined
 
-  const loadData = async () => {
-    setLoading(true)
-    try {
-      const [o, ord] = await Promise.all([getOrgs(), getAllOrders()])
-      setOrgs(o)
-      setOrders(ord)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  useEffect(() => { loadData() }, [])
-
-  const handleCreateOrg = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setCreateError('')
-    setCreating(true)
-    try {
-      await createOrg(orgForm)
-      await loadData()
-      setOrgForm({ name: '', username: '', password: '' })
-      setShowCreateOrg(false)
-    } catch {
-      setCreateError('Username already taken or request failed.')
-    } finally {
-      setCreating(false)
-    }
-  }
-
-  const handleDelete = async (id: string) => {
-    await deleteOrg(id)
-    setDeleteConfirm(null)
-    await loadData()
-  }
-
-  const filteredOrders = orders.filter(o =>
-    o.trackingNumber.toLowerCase().includes(orderSearch.toLowerCase()) ||
-    o.customerName.toLowerCase().includes(orderSearch.toLowerCase()) ||
-    o.organizationName.toLowerCase().includes(orderSearch.toLowerCase())
-  )
+  const del = useMutation({
+    mutationFn: (o: Organization) => deleteOrg(o.id),
+    onSuccess: (_, o) => { toast(`${o.name} deleted`); setDialog(null); refresh() },
+    onError: (e) => toast(errorMessage(e), 'error'),
+  })
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
-          <Logo size="md" theme="light" subtitle="Super Admin Panel" />
-          <div className="flex items-center gap-3">
-            <button onClick={loadData} className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800">
-              <RefreshCw className="w-4 h-4" />
-            </button>
-            <button onClick={() => { logout(); navigate('/login') }} className="flex items-center gap-2 text-slate-400 hover:text-red-400 px-3 py-2 rounded-lg hover:bg-slate-800 text-sm">
-              <LogOut className="w-4 h-4" /> Sign out
-            </button>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen">
+      <AppHeader
+        dark
+        subtitle="Super Admin Panel"
+        actions={
+          <button onClick={refresh} className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white" title="Refresh" aria-label="Refresh">
+            <RefreshCw className={`h-4 w-4 ${ordersQ.isFetching || orgsQ.isFetching ? 'animate-spin' : ''}`} />
+          </button>
+        }
+      />
 
-      {/* Stats */}
-      <div className="bg-slate-800 text-white">
-        <div className="max-w-6xl mx-auto px-4 py-5 grid grid-cols-2 gap-4">
-          <div className="bg-slate-700 rounded-xl p-4">
-            <p className="text-xs text-slate-400 mb-1">Total Organizations</p>
-            <p className="text-3xl font-bold">{orgs.length}</p>
-          </div>
-          <div className="bg-slate-700 rounded-xl p-4">
-            <p className="text-xs text-slate-400 mb-1">Total Orders</p>
-            <p className="text-3xl font-bold">{orders.length}</p>
-          </div>
+      <div className="bg-slate-900 pb-16">
+        <div className="mx-auto grid max-w-6xl grid-cols-2 gap-3 px-4 pt-6 lg:grid-cols-4">
+          <StatCard label="Organizations" value={stats?.totalOrganizations ?? '–'} icon={Building2} />
+          <StatCard label="Total orders" value={stats?.totalOrders ?? '–'} icon={Package} accent="bg-slate-100 text-slate-600" hint={stats && `+${stats.createdLast7Days} this week`} />
+          <StatCard label="Active shipments" value={active ?? '–'} icon={Truck} accent="bg-violet-50 text-violet-600" />
+          <StatCard label="Delivered" value={stats?.byStatus.DELIVERED ?? '–'} icon={TrendingUp} accent="bg-emerald-50 text-emerald-600" />
         </div>
       </div>
 
-      <main className="max-w-6xl mx-auto px-4 py-8">
-        {/* Tabs */}
-        <div className="flex gap-1 bg-white rounded-xl border border-slate-200 p-1 mb-6 w-fit">
-          {(['orgs', 'orders'] as Tab[]).map(t => (
+      <main className="mx-auto -mt-10 max-w-6xl px-4 pb-10">
+        {stats && stats.totalOrders > 0 && <StatusBreakdown stats={stats} />}
+
+        <div className="mb-5 flex w-fit gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+          {(['orgs', 'orders'] as Tab[]).map((t) => (
             <button
               key={t}
               onClick={() => setTab(t)}
-              className={`px-5 py-2 rounded-lg text-sm font-medium transition-colors capitalize ${tab === t ? 'bg-blue-600 text-white' : 'text-slate-600 hover:text-slate-800'}`}
+              className={`rounded-lg px-4 py-2 text-sm font-medium transition ${tab === t ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`}
             >
-              {t === 'orgs' ? 'Organizations' : 'All Orders'}
+              {t === 'orgs' ? `Organizations (${orgsQ.data?.length ?? 0})` : `All orders (${ordersQ.data?.length ?? 0})`}
             </button>
           ))}
         </div>
 
-        {/* Organizations Tab */}
-        {tab === 'orgs' && (
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-bold text-slate-800">Organizations ({orgs.length})</h2>
-              <button
-                onClick={() => setShowCreateOrg(true)}
-                className="flex items-center gap-2 bg-blue-600 text-white px-4 py-2 rounded-xl text-sm font-medium hover:bg-blue-700 transition-colors"
-              >
-                <Plus className="w-4 h-4" /> Add Organization
-              </button>
-            </div>
-
-            {loading ? (
-              <div className="text-center py-12 text-slate-400">Loading…</div>
-            ) : orgs.length === 0 ? (
-              <div className="text-center py-12 text-slate-400">
-                <Building2 className="w-12 h-12 mx-auto mb-3 opacity-30" />
-                <p>No organizations yet. Add one to get started!</p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {orgs.map(org => (
-                  <div key={org.id} className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center gap-4">
-                    <div className="flex-shrink-0 w-10 h-10 bg-blue-100 rounded-xl flex items-center justify-center">
-                      <Building2 className="w-5 h-5 text-blue-600" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-slate-800">{org.name}</p>
-                      <p className="text-sm text-slate-500">@{org.username} · Joined {new Date(org.createdAt).toLocaleDateString()}</p>
-                    </div>
-                    <div className="text-right text-sm text-slate-500">
-                      {orders.filter(o => o.organizationName === org.name).length} orders
-                    </div>
-                    {deleteConfirm === org.id ? (
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-red-600">Delete?</span>
-                        <button onClick={() => handleDelete(org.id)} className="text-xs bg-red-600 text-white px-3 py-1 rounded-lg">Yes</button>
-                        <button onClick={() => setDeleteConfirm(null)} className="text-xs bg-slate-100 text-slate-700 px-3 py-1 rounded-lg">No</button>
-                      </div>
-                    ) : (
-                      <button
-                        onClick={() => setDeleteConfirm(org.id)}
-                        className="p-2 text-slate-400 hover:text-red-500 rounded-lg hover:bg-red-50 transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Orders Tab */}
-        {tab === 'orders' && (
-          <div>
-            <div className="flex items-center justify-between mb-4 gap-4">
-              <h2 className="text-lg font-bold text-slate-800">All Orders ({filteredOrders.length})</h2>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={orderSearch}
-                  onChange={e => setOrderSearch(e.target.value)}
-                  placeholder="Search by tracking, customer, org…"
-                  className="pl-9 pr-4 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-72"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              {filteredOrders.map(order => (
-                <div key={order.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                  <div className="flex items-center gap-4 p-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="font-mono text-sm font-bold text-blue-600">{order.trackingNumber}</span>
-                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COLORS[order.status]}`}>
-                          {order.status.replace('_', ' ')}
-                        </span>
-                      </div>
-                      <p className="text-sm text-slate-700">{order.customerName} · <span className="text-slate-500">{order.organizationName}</span></p>
-                      <p className="text-xs text-slate-400">{order.origin} → {order.destination}</p>
-                    </div>
-                    <button
-                      onClick={() => setExpandedOrderId(expandedOrderId === order.id ? null : order.id)}
-                      className="p-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100"
-                    >
-                      {expandedOrderId === order.id ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                    </button>
-                  </div>
-                  {expandedOrderId === order.id && (
-                    <div className="border-t border-slate-100 p-4 bg-slate-50 space-y-2 text-xs">
-                      {order.updates.length === 0 ? (
-                        <p className="text-slate-400">No updates posted.</p>
-                      ) : order.updates.map(u => (
-                        <div key={u.id} className="flex gap-2">
-                          <span className="text-slate-400">{new Date(u.createdAt).toLocaleString()}</span>
-                          <span className="text-slate-700">{u.message}</span>
-                          {u.location && <span className="text-slate-400">· {u.location}</span>}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
+        {tab === 'orgs' ? (
+          <OrgsTab
+            orgs={orgsQ.data}
+            loading={orgsQ.isLoading}
+            error={orgsQ.error}
+            onCreate={() => setDialog({ kind: 'create' })}
+            onEdit={(org) => setDialog({ kind: 'edit', org })}
+            onPassword={(org) => setDialog({ kind: 'password', org })}
+            onDelete={(org) => setDialog({ kind: 'delete', org })}
+          />
+        ) : (
+          <OrdersTab orgs={orgsQ.data ?? []} query={ordersQ} />
         )}
       </main>
 
-      {/* Create Org Modal */}
-      {showCreateOrg && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm">
-            <div className="flex items-center justify-between p-5 border-b border-slate-100">
-              <h3 className="font-semibold text-slate-800">Add Organization</h3>
-              <button onClick={() => setShowCreateOrg(false)}><X className="w-5 h-5 text-slate-400" /></button>
+      {(dialog?.kind === 'create' || dialog?.kind === 'edit') && (
+        <OrgFormModal org={dialog.kind === 'edit' ? dialog.org : undefined} onClose={() => setDialog(null)} onSaved={(msg) => { toast(msg); refresh() }} />
+      )}
+      {dialog?.kind === 'password' && (
+        <ResetPasswordModal org={dialog.org} onClose={() => setDialog(null)} onDone={() => toast(`Password reset for @${dialog.org.username}`)} />
+      )}
+      <ConfirmModal
+        open={dialog?.kind === 'delete'}
+        onClose={() => setDialog(null)}
+        busy={del.isPending}
+        title="Delete organization?"
+        message={dialog?.kind === 'delete' && (
+          <>
+            <b>{dialog.org.name}</b> (@{dialog.org.username}) will lose access immediately.
+            {dialog.org.orderCount > 0 && <> All <b>{dialog.org.orderCount}</b> of its orders and their tracking links will be deleted too.</>} This can't be undone.
+          </>
+        )}
+        onConfirm={() => dialog?.kind === 'delete' && del.mutate(dialog.org)}
+      />
+    </div>
+  )
+}
+
+function StatusBreakdown({ stats }: { stats: AdminStats }) {
+  return (
+    <div className="card mb-6 p-4">
+      <p className="mb-3 text-xs font-semibold tracking-wide text-slate-500 uppercase">Orders by status</p>
+      <div className="flex h-3 overflow-hidden rounded-full bg-slate-100">
+        {STATUS_ORDER.map((s) => stats.byStatus[s] > 0 && (
+          <div key={s} className={STATUS[s].dot} style={{ width: `${(stats.byStatus[s] / stats.totalOrders) * 100}%` }} title={`${STATUS[s].label}: ${stats.byStatus[s]}`} />
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">
+        {STATUS_ORDER.map((s) => (
+          <span key={s} className="flex items-center gap-1.5">
+            <span className={`h-2 w-2 rounded-full ${STATUS[s].dot}`} /> {STATUS[s].label} <b className="tabular-nums">{stats.byStatus[s]}</b>
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function OrgsTab({
+  orgs, loading, error, onCreate, onEdit, onPassword, onDelete,
+}: {
+  orgs?: Organization[]
+  loading: boolean
+  error: unknown
+  onCreate: () => void
+  onEdit: (o: Organization) => void
+  onPassword: (o: Organization) => void
+  onDelete: (o: Organization) => void
+}) {
+  const [search, setSearch] = useState('')
+  const q = search.trim().toLowerCase()
+  const list = (orgs ?? []).filter((o) => !q || [o.name, o.username, o.contactEmail].some((v) => v?.toLowerCase().includes(q)))
+
+  return (
+    <div>
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+        <input type="search" className="input flex-1" placeholder="Search organizations…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search organizations" />
+        <button onClick={onCreate} className="btn-primary"><Plus className="h-4 w-4" /> Add organization</button>
+      </div>
+      {loading ? (
+        <div className="flex justify-center py-16"><Spinner className="h-8 w-8" /></div>
+      ) : error ? (
+        <ErrorBanner message={errorMessage(error)} />
+      ) : !orgs?.length ? (
+        <EmptyState icon={Building2} title="No organizations yet">Add a logistics partner so they can start creating orders.</EmptyState>
+      ) : list.length === 0 ? (
+        <EmptyState icon={Building2} title="No matching organizations" />
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {list.map((org) => (
+            <div key={org.id} className="card flex items-center gap-4 p-4">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-sky-500 text-sm font-bold text-white uppercase">
+                {org.name.slice(0, 2)}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold text-slate-800">{org.name}</p>
+                <p className="truncate text-xs text-slate-500">
+                  @{org.username}{org.contactEmail && <> · {org.contactEmail}</>}
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  <b className="text-slate-600">{org.orderCount}</b> orders · <b className="text-slate-600">{org.activeOrderCount}</b> active · since {new Date(org.createdAt).toLocaleDateString()}
+                </p>
+              </div>
+              <div className="flex shrink-0">
+                <button className="btn-ghost p-2" onClick={() => onEdit(org)} title="Edit" aria-label={`Edit ${org.name}`}><Pencil className="h-4 w-4" /></button>
+                <button className="btn-ghost p-2" onClick={() => onPassword(org)} title="Reset password" aria-label={`Reset password for ${org.name}`}><KeyRound className="h-4 w-4" /></button>
+                <button className="btn-ghost p-2 hover:text-red-600" onClick={() => onDelete(org)} title="Delete" aria-label={`Delete ${org.name}`}><Trash2 className="h-4 w-4" /></button>
+              </div>
             </div>
-            <form onSubmit={handleCreateOrg} className="p-5 space-y-4">
-              {createError && (
-                <div className="flex items-center gap-2 bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-sm">
-                  <AlertCircle className="w-4 h-4" /> {createError}
-                </div>
-              )}
-              {[
-                { label: 'Organization Name', key: 'name', type: 'text', placeholder: 'Acme Logistics' },
-                { label: 'Username', key: 'username', type: 'text', placeholder: 'acme_logistics' },
-                { label: 'Password', key: 'password', type: 'password', placeholder: '••••••••' },
-              ].map(({ label, key, type, placeholder }) => (
-                <div key={key}>
-                  <label className="block text-sm font-medium text-slate-700 mb-1">{label} *</label>
-                  <input
-                    type={type}
-                    value={orgForm[key as keyof typeof orgForm]}
-                    onChange={e => setOrgForm(f => ({ ...f, [key]: e.target.value }))}
-                    placeholder={placeholder}
-                    required
-                    className="w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              ))}
-              <button
-                type="submit"
-                disabled={creating}
-                className="w-full bg-blue-600 text-white py-3 rounded-xl text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
-              >
-                {creating ? 'Creating…' : 'Create Organization'}
-              </button>
-            </form>
-          </div>
+          ))}
         </div>
       )}
     </div>
+  )
+}
+
+function OrdersTab({ orgs, query }: { orgs: Organization[]; query: ReturnType<typeof useQuery<Awaited<ReturnType<typeof getAllOrders>>>> }) {
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState<OrderStatus | 'ALL'>('ALL')
+  const [sort, setSort] = useState<SortKey>('newest')
+  const [org, setOrg] = useState('')
+
+  const orders = useMemo(() => query.data ?? [], [query.data])
+  const searched = useMemo(
+    () => orders.filter((o) => (!org || o.organizationName === org) && matchesSearch(o, search.trim())),
+    [orders, org, search],
+  )
+  const visible = useMemo(() => sortOrders(status === 'ALL' ? searched : searched.filter((o) => o.status === status), sort), [searched, status, sort])
+
+  return (
+    <div>
+      <FilterBar
+        search={search} onSearch={setSearch} status={status} onStatus={setStatus} sort={sort} onSort={setSort}
+        counts={statusCounts(searched)}
+        right={
+          <>
+            <select className="input w-auto max-w-40" value={org} onChange={(e) => setOrg(e.target.value)} aria-label="Filter by organization">
+              <option value="">All organizations</option>
+              {orgs.map((o) => <option key={o.id} value={o.name}>{o.name}</option>)}
+            </select>
+            <button className="btn-secondary" disabled={!visible.length} onClick={() => downloadOrdersCsv(visible, `all-orders-${new Date().toISOString().slice(0, 10)}.csv`)} title="Export the orders shown to CSV">
+              <Download className="h-4 w-4" />
+            </button>
+          </>
+        }
+      />
+      {query.isLoading ? (
+        <div className="flex justify-center py-16"><Spinner className="h-8 w-8" /></div>
+      ) : query.error ? (
+        <ErrorBanner message={errorMessage(query.error)} />
+      ) : visible.length === 0 ? (
+        <EmptyState icon={Package} title={orders.length ? 'No matching orders' : 'No orders yet'} />
+      ) : (
+        <div className="space-y-2">{visible.map((o) => <OrderCard key={o.id} order={o} showOrg />)}</div>
+      )}
+    </div>
+  )
+}
+
+function OrgFormModal({ org, onClose, onSaved }: { org?: Organization; onClose: () => void; onSaved: (msg: string) => void }) {
+  const [form, setForm] = useState({ name: org?.name ?? '', username: org?.username ?? '', password: '', contactEmail: org?.contactEmail ?? '' })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }))
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const contactEmail = form.contactEmail.trim() || undefined
+      if (org) {
+        await updateOrg(org.id, { name: form.name, contactEmail })
+        onSaved('Organization saved')
+      } else {
+        await createOrg({ name: form.name, username: form.username, password: form.password, contactEmail })
+        onSaved(`${form.name} created. Share the username and password with them.`)
+      }
+      onClose()
+    } catch (err) {
+      setError(errorMessage(err))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={org ? 'Edit organization' : 'Add organization'} size="sm">
+      <form onSubmit={submit} className="space-y-4 p-5">
+        {error && <ErrorBanner message={error} />}
+        <div>
+          <label className="label" htmlFor="o-name">Organization name *</label>
+          <input id="o-name" className="input" value={form.name} onChange={set('name')} placeholder="Acme Logistics" required maxLength={120} />
+        </div>
+        <div>
+          <label className="label" htmlFor="o-email">Contact email</label>
+          <input id="o-email" type="email" className="input" value={form.contactEmail} onChange={set('contactEmail')} placeholder="ops@acme.com" />
+        </div>
+        {!org && (
+          <>
+            <div>
+              <label className="label" htmlFor="o-user">Username *</label>
+              <input id="o-user" className="input" value={form.username} onChange={set('username')} placeholder="acme_logistics" required pattern="[a-zA-Z0-9_.\-]{3,40}" title="3-40 letters, digits, '.', '_' or '-'" autoComplete="off" />
+            </div>
+            <div>
+              <label className="label" htmlFor="o-pw">Password *</label>
+              <input id="o-pw" type="password" className="input" value={form.password} onChange={set('password')} required minLength={8} autoComplete="new-password" />
+              <p className="mt-1 text-xs text-slate-400">At least 8 characters. They can change it after signing in.</p>
+            </div>
+          </>
+        )}
+        <button className="btn-primary w-full py-3" disabled={busy}>{busy ? 'Saving…' : org ? 'Save' : 'Create organization'}</button>
+      </form>
+    </Modal>
+  )
+}
+
+function ResetPasswordModal({ org, onClose, onDone }: { org: Organization; onClose: () => void; onDone: () => void }) {
+  const [pw, setPw] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const generate = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
+    const bytes = crypto.getRandomValues(new Uint32Array(12))
+    setPw(Array.from(bytes, (b) => chars[b % chars.length]).join(''))
+  }
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await resetOrgPassword(org.id, pw)
+      onDone()
+      onClose()
+    } catch (err) {
+      setError(errorMessage(err))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Reset password" subtitle={`${org.name} · @${org.username}`} size="sm">
+      <form onSubmit={submit} className="space-y-4 p-5">
+        {error && <ErrorBanner message={error} />}
+        <div>
+          <label className="label" htmlFor="r-pw">New password</label>
+          <div className="flex gap-2">
+            <input id="r-pw" className="input font-mono" value={pw} onChange={(e) => setPw(e.target.value)} required minLength={8} autoComplete="off" />
+            <button type="button" className="btn-secondary shrink-0" onClick={generate}>Generate</button>
+          </div>
+          <p className="mt-1 text-xs text-slate-400">Copy it before saving, then share it with the organization securely.</p>
+        </div>
+        <button className="btn-primary w-full py-3" disabled={busy}>{busy ? 'Saving…' : 'Reset password'}</button>
+      </form>
+    </Modal>
   )
 }
