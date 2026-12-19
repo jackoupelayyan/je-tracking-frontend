@@ -71,7 +71,7 @@ export default function TrackPage() {
 
       <main className="mx-auto max-w-3xl px-4 py-8 sm:py-12">
         {!tracking && (
-          <div className="mb-8 text-center">
+          <div className="animate-page mb-8 text-center">
             <h1 className="text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">Where's my package?</h1>
             <p className="mt-2 text-slate-500">Enter the tracking number you received to see live updates.</p>
           </div>
@@ -149,7 +149,7 @@ function OrderView({ order, refreshing, updatedAt, onRefresh }: { order: PublicO
   }
 
   return (
-    <div className="animate-pop-in space-y-5">
+    <div className="stagger space-y-5">
       {/* Status hero */}
       <div className={`overflow-hidden rounded-2xl bg-gradient-to-br ${s.banner} p-6 text-white shadow-lg`}>
         <div className="flex items-start justify-between gap-4">
@@ -271,7 +271,9 @@ function ProgressStepper({ order }: { order: PublicOrder }) {
           return (
             <li key={step} className="relative flex flex-1 flex-col items-center text-center">
               {i > 0 && (
-                <span className={`absolute top-5 right-1/2 h-1 w-full -translate-y-1/2 rounded ${i <= current ? 'bg-blue-500' : 'bg-slate-100'}`} />
+                <span className="absolute top-5 right-1/2 h-1 w-full -translate-y-1/2 overflow-hidden rounded bg-slate-100">
+                  {i <= current && <span className="grow-x block h-full bg-blue-500" style={{ animationDelay: `${i * 180}ms` }} />}
+                </span>
               )}
               <span
                 className={`relative z-10 flex h-10 w-10 items-center justify-center rounded-full border-2 transition ${

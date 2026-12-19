@@ -4,11 +4,11 @@ import { Building2, Mail, MapPin, Phone } from 'lucide-react'
 import { errorMessage, getCompany, updateCompany, type Organization } from '../../api/client'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../components/Toast'
-import { ErrorBanner, Spinner } from '../../components/ui'
+import { ErrorBanner, SkeletonList } from '../../components/ui'
 
 export default function CompanyTab({ canManage }: { canManage: boolean }) {
   const q = useQuery({ queryKey: ['org', 'company'], queryFn: getCompany })
-  if (q.isLoading) return <div className="flex justify-center py-16"><Spinner className="h-8 w-8" /></div>
+  if (q.isLoading) return <SkeletonList count={1} />
   if (q.error || !q.data) return <ErrorBanner message={errorMessage(q.error)} />
   return canManage ? <CompanyForm company={q.data} /> : <CompanyCard company={q.data} />
 }

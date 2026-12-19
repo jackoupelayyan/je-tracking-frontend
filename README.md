@@ -21,16 +21,19 @@ The official web frontend for the **JE** real-time order tracking and logistics 
   - **Internal notes:** company-only notes on an order; customers never see them or employee names.
   - **Team → People:** add employees with a role and a generated temporary password (as many admins as you like), edit, change role, deactivate (signs them out immediately), reset passwords, remove; per-person stats, teams and last sign-in; message them or jump to their orders.
   - **Team → Teams:** create teams (regions, shifts…), pick members, see active orders; give orders to a team and filter by team.
-  - **Chat:** company-wide *General*, a channel per team, and private direct messages. Unread badge on the tab, new messages appear within ~3 s, Enter to send, load older history, delete your own messages; works on phones.
+  - **Overview:** greeting, KPIs with count-up (active orders, delivered, average delivery time, on-time rate), animated orders-per-day chart (7 / 14 / 30 days), status donut, top drivers, teams and latest activity; a callout for orders without a driver.
+  - **Chat:** *General*, *Announcements* (admins post), team channels, custom **groups** and **direct messages**. **Polls**, emoji **reactions**, **replies**, **edit / delete**, **pins**, **@mentions** with suggestions, tracking numbers become links. New messages, edits, votes and reactions show up within ~3 s; unread badges; works on phones.
+  - **Notifications bell:** assigned orders, mentions, announcements and group invites; click to jump there.
   - **Activity:** who did what on which order, grouped by day.
   - **Company:** name, contact email, phone and address (admins edit, others view).
 - 🔑 **Super admin (`/admin`)**
   - Platform stats and an orders-by-status breakdown.
   - Create companies together with their first admin account; edit and delete them.
+  - **Company settings:** suspend / reactivate a company, set an employee limit, and switch features on or off (chat, announcements, polls, teams, internal notes, analytics, CSV export). Switched-off features disappear from that company's app.
   - See each company's employees, add another admin, reset passwords, deactivate or reactivate accounts.
   - All orders across companies with search, status / company filters and CSV export.
 - 🔐 **Accounts** — edit your own profile and password, automatic sign-out when the session expires or the account is deactivated, role-aware redirects.
-- 📱 Responsive on phones; toasts, confirm dialogs, keyboard (Esc) friendly modals.
+- ✨ **Look & feel:** sidebar layout (drawer on phones), Inter font, page transitions, staggered lists, count-up numbers, content-shaped loading placeholders, animated charts, dialogs and toasts. All motion turns off when the device asks for reduced motion.
 
 ---
 

@@ -1,30 +1,35 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, Download, Package, Pencil, Plus, RefreshCw, Trash2, TrendingUp, Truck, Users } from 'lucide-react'
+import {
+  BarChart3, Building2, Download, LayoutDashboard, Lock, Megaphone, MessagesSquare, Package, Pencil, Plus, RefreshCw,
+  Settings2, ShieldCheck, ShieldOff, Trash2, TrendingUp, Truck, Users, UsersRound, type LucideIcon,
+} from 'lucide-react'
 import {
   addOrgUser, createOrg, deleteOrg, errorMessage, getAdminStats, getAllOrders, getOrgUsers, getOrgs, resetUserPassword, setUserActive, updateOrg,
-  type AdminStats, type Employee, type Organization, type OrderStatus,
+  updateOrgSettings, ALL_FEATURES,
+  type AdminStats, type Employee, type Feature, type Organization, type OrderStatus,
 } from '../api/client'
 import ResetPasswordModal, { generatePassword } from '../components/ResetPasswordModal'
 import Avatar from '../components/Avatar'
-import { CopyButton } from '../components/ui'
 import { ROLE_META } from '../lib/roles'
 import { timeAgo } from '../lib/format'
 import { useToast } from '../components/Toast'
-import AppHeader from '../components/AppHeader'
+import AppShell, { type NavItem } from '../components/AppShell'
+import { useSearchParams } from 'react-router-dom'
 import Modal, { ConfirmModal } from '../components/Modal'
 import { FilterBar, OrderCard, matchesSearch, sortOrders, statusCounts, type SortKey } from '../components/OrderList'
-import { EmptyState, ErrorBanner, Spinner, StatCard } from '../components/ui'
+import { CopyButton, EmptyState, ErrorBanner, SkeletonList, Spinner, StatCard } from '../components/ui'
 import { STATUS, STATUS_ORDER } from '../lib/status'
 import { downloadOrdersCsv } from '../lib/csv'
 
-type Tab = 'orgs' | 'orders'
-type Dialog = { kind: 'create' } | { kind: 'edit' | 'people' | 'delete'; org: Organization } | null
+type Tab = 'overview' | 'orgs' | 'orders'
+type Dialog = { kind: 'create' } | { kind: 'edit' | 'people' | 'settings' | 'delete'; org: Organization } | null
 
 export default function AdminDashboard() {
   const qc = useQueryClient()
   const toast = useToast()
-  const [tab, setTab] = useState<Tab>('orgs')
+  const [params, setParams] = useSearchParams()
+  const tab = (params.get('tab') as Tab) || 'overview'
   const [dialog, setDialog] = useState<Dialog>(null)
 
   const orgsQ = useQuery({ queryKey: ['admin', 'orgs'], queryFn: getOrgs })
@@ -34,6 +39,7 @@ export default function AdminDashboard() {
 
   const stats = statsQ.data
   const active = stats ? stats.byStatus.PENDING + stats.byStatus.IN_TRANSIT + stats.byStatus.OUT_FOR_DELIVERY : undefined
+  const suspended = (orgsQ.data ?? []).filter((o) => !o.active).length
 
   const del = useMutation({
     mutationFn: (o: Organization) => deleteOrg(o.id),
@@ -41,61 +47,75 @@ export default function AdminDashboard() {
     onError: (e) => toast(errorMessage(e), 'error'),
   })
 
+  const nav: NavItem<Tab>[] = [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard, section: 'Platform' },
+    { id: 'orgs', label: 'Companies', icon: Building2, badge: suspended || undefined, section: 'Platform' },
+    { id: 'orders', label: 'All orders', icon: Package, section: 'Platform' },
+  ]
+  const titles: Record<Tab, string> = { overview: 'Platform overview', orgs: 'Companies', orders: 'All orders' }
+
   return (
-    <div className="min-h-screen">
-      <AppHeader
-        dark
-        subtitle="Super Admin Panel"
-        actions={
-          <button onClick={refresh} className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white" title="Refresh" aria-label="Refresh">
-            <RefreshCw className={`h-4 w-4 ${ordersQ.isFetching || orgsQ.isFetching ? 'animate-spin' : ''}`} />
-          </button>
-        }
-      />
-
-      <div className="bg-slate-900 pb-16">
-        <div className="mx-auto grid max-w-6xl grid-cols-2 gap-3 px-4 pt-6 lg:grid-cols-4">
-          <StatCard label="Companies" value={stats?.totalOrganizations ?? '–'} icon={Building2} hint={stats && `${stats.totalUsers} employees`} />
-          <StatCard label="Total orders" value={stats?.totalOrders ?? '–'} icon={Package} accent="bg-slate-100 text-slate-600" hint={stats && `+${stats.createdLast7Days} this week`} />
-          <StatCard label="Active shipments" value={active ?? '–'} icon={Truck} accent="bg-violet-50 text-violet-600" />
-          <StatCard label="Delivered" value={stats?.byStatus.DELIVERED ?? '–'} icon={TrendingUp} accent="bg-emerald-50 text-emerald-600" />
+    <AppShell
+      nav={nav}
+      active={tab}
+      onNavigate={(t) => setParams(t === 'overview' ? {} : { tab: t })}
+      workspace="Super Admin"
+      title={titles[tab]}
+      notifications={false}
+      actions={
+        <button onClick={refresh} className="btn-ghost p-2" title="Refresh" aria-label="Refresh">
+          <RefreshCw className={`h-[18px] w-[18px] ${ordersQ.isFetching || orgsQ.isFetching ? 'animate-spin' : ''}`} />
+        </button>
+      }
+    >
+      {tab === 'overview' && (
+        <div className="space-y-6">
+          <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatCard label="Companies" value={stats?.totalOrganizations ?? '–'} icon={Building2} hint={stats && `${stats.totalUsers} employees`} onClick={() => setParams({ tab: 'orgs' })} />
+            <StatCard label="Total orders" value={stats?.totalOrders ?? '–'} icon={Package} accent="bg-slate-100 text-slate-600" hint={stats && `+${stats.createdLast7Days} this week`} onClick={() => setParams({ tab: 'orders' })} />
+            <StatCard label="Active shipments" value={active ?? '–'} icon={Truck} accent="bg-violet-50 text-violet-600" />
+            <StatCard label="Delivered" value={stats?.byStatus.DELIVERED ?? '–'} icon={TrendingUp} accent="bg-emerald-50 text-emerald-600" />
+          </div>
+          {stats && stats.totalOrders > 0 && <StatusBreakdown stats={stats} />}
+          <div className="card p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="font-semibold text-slate-900">Biggest companies</h3>
+              <button className="text-xs font-medium text-blue-600 hover:text-blue-800" onClick={() => setParams({ tab: 'orgs' })}>Manage companies</button>
+            </div>
+            <ul className="stagger divide-y divide-slate-100">
+              {[...(orgsQ.data ?? [])].sort((a, b) => b.orderCount - a.orderCount).slice(0, 5).map((o) => (
+                <li key={o.id} className="flex items-center gap-3 py-2.5 text-sm">
+                  <Avatar name={o.name} size="sm" muted={!o.active} />
+                  <span className="flex-1 font-medium">{o.name}</span>
+                  {!o.active && <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">Suspended</span>}
+                  <span className="text-xs text-slate-500">{o.employeeCount} people · {o.orderCount} orders</span>
+                </li>
+              ))}
+              {!orgsQ.data?.length && <li className="py-6 text-center text-sm text-slate-400">No companies yet.</li>}
+            </ul>
+          </div>
         </div>
-      </div>
+      )}
 
-      <main className="mx-auto -mt-10 max-w-6xl px-4 pb-10">
-        {stats && stats.totalOrders > 0 && <StatusBreakdown stats={stats} />}
-
-        <div className="mb-5 flex w-fit gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-          {(['orgs', 'orders'] as Tab[]).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`rounded-lg px-4 py-2 text-sm font-medium transition ${tab === t ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'}`}
-            >
-              {t === 'orgs' ? `Companies (${orgsQ.data?.length ?? 0})` : `All orders (${ordersQ.data?.length ?? 0})`}
-            </button>
-          ))}
-        </div>
-
-        {tab === 'orgs' ? (
-          <OrgsTab
-            orgs={orgsQ.data}
-            loading={orgsQ.isLoading}
-            error={orgsQ.error}
-            onCreate={() => setDialog({ kind: 'create' })}
-            onEdit={(org) => setDialog({ kind: 'edit', org })}
-            onPeople={(org) => setDialog({ kind: 'people', org })}
-            onDelete={(org) => setDialog({ kind: 'delete', org })}
-          />
-        ) : (
-          <OrdersTab orgs={orgsQ.data ?? []} query={ordersQ} />
-        )}
-      </main>
+      {tab === 'orgs' && (
+        <OrgsTab
+          orgs={orgsQ.data}
+          loading={orgsQ.isLoading}
+          error={orgsQ.error}
+          onCreate={() => setDialog({ kind: 'create' })}
+          onEdit={(org) => setDialog({ kind: 'edit', org })}
+          onPeople={(org) => setDialog({ kind: 'people', org })}
+          onSettings={(org) => setDialog({ kind: 'settings', org })}
+          onDelete={(org) => setDialog({ kind: 'delete', org })}
+        />
+      )}
+      {tab === 'orders' && <OrdersTab orgs={orgsQ.data ?? []} query={ordersQ} />}
 
       {(dialog?.kind === 'create' || dialog?.kind === 'edit') && (
         <OrgFormModal org={dialog.kind === 'edit' ? dialog.org : undefined} onClose={() => setDialog(null)} onSaved={(msg) => { toast(msg); refresh() }} />
       )}
       {dialog?.kind === 'people' && <PeopleModal org={dialog.org} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'settings' && <SettingsModal org={dialog.org} onClose={() => setDialog(null)} onSaved={(msg) => { toast(msg); refresh() }} />}
       <ConfirmModal
         open={dialog?.kind === 'delete'}
         onClose={() => setDialog(null)}
@@ -105,11 +125,111 @@ export default function AdminDashboard() {
           <>
             All <b>{dialog.org.employeeCount}</b> employee accounts of <b>{dialog.org.name}</b> lose access immediately.
             {dialog.org.orderCount > 0 && <> All <b>{dialog.org.orderCount}</b> of its orders and their tracking links will be deleted too.</>} This can't be undone.
+            <span className="mt-2 block text-slate-500">To stop them temporarily instead, suspend the company in its settings.</span>
           </>
         )}
         onConfirm={() => dialog?.kind === 'delete' && del.mutate(dialog.org)}
       />
-    </div>
+    </AppShell>
+  )
+}
+
+const FEATURE_INFO: Record<Feature, { label: string; description: string; icon: LucideIcon }> = {
+  CHAT: { label: 'Internal chat', description: 'General channel, groups and direct messages', icon: MessagesSquare },
+  ANNOUNCEMENTS: { label: 'Announcements', description: 'Admin-only announcements channel with notifications', icon: Megaphone },
+  POLLS: { label: 'Polls', description: 'Create polls in chat and vote', icon: BarChart3 },
+  TEAMS: { label: 'Teams', description: 'Group employees, team chats and team orders', icon: UsersRound },
+  INTERNAL_NOTES: { label: 'Internal notes', description: 'Company-only notes on orders', icon: Lock },
+  ANALYTICS: { label: 'Analytics', description: 'Overview dashboard with charts and KPIs', icon: LayoutDashboard },
+  EXPORT: { label: 'CSV export', description: 'Download order lists (hides the button in the app)', icon: Download },
+}
+
+/** What a company may use: suspend / reactivate, employee limit, feature switches. */
+function SettingsModal({ org, onClose, onSaved }: { org: Organization; onClose: () => void; onSaved: (msg: string) => void }) {
+  const [active, setActive] = useState(org.active)
+  const [limit, setLimit] = useState(org.maxEmployees?.toString() ?? '')
+  const [features, setFeatures] = useState<Set<Feature>>(new Set(org.features))
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const toggle = (f: Feature) => setFeatures((s) => { const n = new Set(s); if (n.has(f)) n.delete(f); else n.add(f); return n })
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await updateOrgSettings(org.id, { active, maxEmployees: limit ? Number(limit) : null, features: ALL_FEATURES.filter((f) => features.has(f)) })
+      onSaved(active === org.active ? `${org.name} settings saved` : active ? `${org.name} reactivated` : `${org.name} suspended — its people are signed out`)
+      onClose()
+    } catch (err) {
+      setError(errorMessage(err))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Company settings" subtitle={org.name} size="lg">
+      <form onSubmit={submit} className="space-y-6 p-5">
+        {error && <ErrorBanner message={error} />}
+        <div className={`flex items-center gap-4 rounded-2xl border p-4 transition-colors ${active ? 'border-emerald-200 bg-emerald-50/60' : 'border-red-200 bg-red-50/60'}`}>
+          <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${active ? 'bg-emerald-100 text-emerald-600' : 'bg-red-100 text-red-600'}`}>
+            {active ? <ShieldCheck className="h-5 w-5" /> : <ShieldOff className="h-5 w-5" />}
+          </span>
+          <div className="flex-1">
+            <p className="font-semibold text-slate-900">{active ? 'Company is active' : 'Company is suspended'}</p>
+            <p className="text-xs text-slate-500">{active ? 'Its employees can sign in and work normally.' : 'Nobody can sign in; open sessions end immediately. Data is kept.'}</p>
+          </div>
+          <Switch checked={active} onChange={setActive} label="Company active" />
+        </div>
+
+        <div>
+          <h4 className="mb-1 text-sm font-semibold text-slate-900">Features</h4>
+          <p className="mb-3 text-xs text-slate-500">Switched-off features disappear from the company's app and their API calls are refused.</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {ALL_FEATURES.map((f) => {
+              const { label, description, icon: Icon } = FEATURE_INFO[f]
+              const on = features.has(f)
+              return (
+                <label key={f} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 transition ${on ? 'border-blue-200 bg-blue-50/40' : 'border-slate-200 hover:border-slate-300'}`}>
+                  <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors ${on ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-400'}`}><Icon className="h-4 w-4" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-slate-800">{label}</span>
+                    <span className="block text-xs text-slate-500">{description}</span>
+                  </span>
+                  <Switch checked={on} onChange={() => toggle(f)} label={label} />
+                </label>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="max-w-xs">
+          <label className="label" htmlFor="s-limit">Employee limit</label>
+          <input id="s-limit" type="number" min={1} className="input" value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="Unlimited" />
+          <p className="mt-1 text-xs text-slate-400">Active accounts allowed. They have {org.employeeCount} now. Leave empty for no limit.</p>
+        </div>
+
+        <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+          <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+          <button className={active ? 'btn-primary' : 'btn-danger'} disabled={busy}>{busy ? 'Saving…' : active ? 'Save settings' : 'Save & suspend'}</button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={(e) => { e.preventDefault(); onChange(!checked) }}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 ${checked ? 'bg-blue-600' : 'bg-slate-300'}`}
+    >
+      <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ease-[cubic-bezier(.2,.9,.3,1.2)] ${checked ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
+    </button>
   )
 }
 
@@ -134,7 +254,7 @@ function StatusBreakdown({ stats }: { stats: AdminStats }) {
 }
 
 function OrgsTab({
-  orgs, loading, error, onCreate, onEdit, onPeople, onDelete,
+  orgs, loading, error, onCreate, onEdit, onPeople, onSettings, onDelete,
 }: {
   orgs?: Organization[]
   loading: boolean
@@ -142,6 +262,7 @@ function OrgsTab({
   onCreate: () => void
   onEdit: (o: Organization) => void
   onPeople: (o: Organization) => void
+  onSettings: (o: Organization) => void
   onDelete: (o: Organization) => void
 }) {
   const [search, setSearch] = useState('')
@@ -155,7 +276,7 @@ function OrgsTab({
         <button onClick={onCreate} className="btn-primary"><Plus className="h-4 w-4" /> Add company</button>
       </div>
       {loading ? (
-        <div className="flex justify-center py-16"><Spinner className="h-8 w-8" /></div>
+        <SkeletonList count={4} grid />
       ) : error ? (
         <ErrorBanner message={errorMessage(error)} />
       ) : !orgs?.length ? (
@@ -163,23 +284,26 @@ function OrgsTab({
       ) : list.length === 0 ? (
         <EmptyState icon={Building2} title="No matching companies" />
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="stagger grid gap-3 md:grid-cols-2">
           {list.map((org) => (
-            <div key={org.id} className="card flex items-center gap-4 p-4">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-sky-500 text-sm font-bold text-white uppercase">
-                {org.name.slice(0, 2)}
-              </div>
+            <div key={org.id} className={`card card-hover flex items-center gap-4 p-4 ${org.active ? '' : 'border-red-200 bg-red-50/30'}`}>
+              <Avatar name={org.name} size="lg" muted={!org.active} />
               <div className="min-w-0 flex-1">
-                <p className="truncate font-semibold text-slate-800">{org.name}</p>
+                <p className="flex items-center gap-2 truncate font-semibold text-slate-800">
+                  {org.name}
+                  {!org.active && <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">Suspended</span>}
+                  {org.features.length < ALL_FEATURES.length && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">{org.features.length}/{ALL_FEATURES.length} features</span>}
+                </p>
                 <p className="truncate text-xs text-slate-500">
                   {[org.contactEmail, org.phone].filter(Boolean).join(' · ') || 'No contact details'}
                 </p>
                 <p className="mt-1 text-xs text-slate-400">
-                  <b className="text-slate-600">{org.employeeCount}</b> employees · <b className="text-slate-600">{org.orderCount}</b> orders · <b className="text-slate-600">{org.activeOrderCount}</b> active · since {new Date(org.createdAt).toLocaleDateString()}
+                  <b className="text-slate-600">{org.employeeCount}</b>{org.maxEmployees ? `/${org.maxEmployees}` : ''} employees · <b className="text-slate-600">{org.orderCount}</b> orders · <b className="text-slate-600">{org.activeOrderCount}</b> active · since {new Date(org.createdAt).toLocaleDateString()}
                 </p>
               </div>
               <div className="flex shrink-0">
                 <button className="btn-ghost p-2" onClick={() => onEdit(org)} title="Edit" aria-label={`Edit ${org.name}`}><Pencil className="h-4 w-4" /></button>
+                <button className="btn-ghost p-2" onClick={() => onSettings(org)} title="Settings & features" aria-label={`Settings for ${org.name}`}><Settings2 className="h-4 w-4" /></button>
                 <button className="btn-ghost p-2" onClick={() => onPeople(org)} title="Employees" aria-label={`Employees of ${org.name}`}><Users className="h-4 w-4" /></button>
                 <button className="btn-ghost p-2 hover:text-red-600" onClick={() => onDelete(org)} title="Delete" aria-label={`Delete ${org.name}`}><Trash2 className="h-4 w-4" /></button>
               </div>
@@ -222,13 +346,13 @@ function OrdersTab({ orgs, query }: { orgs: Organization[]; query: ReturnType<ty
         }
       />
       {query.isLoading ? (
-        <div className="flex justify-center py-16"><Spinner className="h-8 w-8" /></div>
+        <SkeletonList count={4} grid />
       ) : query.error ? (
         <ErrorBanner message={errorMessage(query.error)} />
       ) : visible.length === 0 ? (
         <EmptyState icon={Package} title={orders.length ? 'No matching orders' : 'No orders yet'} />
       ) : (
-        <div className="space-y-2">{visible.map((o) => <OrderCard key={o.id} order={o} showOrg />)}</div>
+        <div className="stagger space-y-2">{visible.map((o) => <OrderCard key={o.id} order={o} showOrg />)}</div>
       )}
     </div>
   )

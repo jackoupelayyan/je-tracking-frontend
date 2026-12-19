@@ -37,8 +37,8 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-950 p-4">
-      <div className="pointer-events-none absolute -top-40 -left-40 h-[500px] w-[500px] rounded-full bg-blue-600/30 blur-3xl" />
-      <div className="pointer-events-none absolute -right-40 -bottom-40 h-[500px] w-[500px] rounded-full bg-emerald-500/20 blur-3xl" />
+      <div className="pointer-events-none absolute -top-40 -left-40 h-[500px] w-[500px] animate-pulse rounded-full bg-blue-600/30 blur-3xl [animation-duration:6s]" />
+      <div className="pointer-events-none absolute -right-40 -bottom-40 h-[500px] w-[500px] animate-pulse rounded-full bg-emerald-500/20 blur-3xl [animation-duration:8s]" />
 
       <div className="animate-pop-in relative w-full max-w-sm">
         <div className="mb-8 text-center">

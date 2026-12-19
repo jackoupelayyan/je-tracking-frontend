@@ -38,6 +38,8 @@ export function errorMessage(err: unknown, fallback = 'Something went wrong. Ple
 
 export type OrderStatus = 'PENDING' | 'IN_TRANSIT' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'CANCELLED'
 export type OrgRole = 'ORG_ADMIN' | 'DISPATCHER' | 'DRIVER'
+export type Feature = 'CHAT' | 'ANNOUNCEMENTS' | 'POLLS' | 'TEAMS' | 'INTERNAL_NOTES' | 'ANALYTICS' | 'EXPORT'
+export const ALL_FEATURES: Feature[] = ['CHAT', 'ANNOUNCEMENTS', 'POLLS', 'TEAMS', 'INTERNAL_NOTES', 'ANALYTICS', 'EXPORT']
 export type Role = 'SUPER_ADMIN' | OrgRole
 
 export interface OrderUpdate {
@@ -71,7 +73,20 @@ export interface Team {
   createdAt: string
 }
 
-export type ChannelType = 'GENERAL' | 'TEAM' | 'DIRECT'
+export type ChannelType = 'GENERAL' | 'ANNOUNCEMENT' | 'TEAM' | 'GROUP' | 'DIRECT'
+
+export interface ReactionSummary { emoji: string; count: number; mine: boolean; names: string[] }
+
+export interface PollOption { id: string; text: string; votes: number; voters: string[]; mine: boolean }
+
+export interface Poll {
+  id: string
+  question: string
+  multipleChoice: boolean
+  closed: boolean
+  totalVoters: number
+  options: PollOption[]
+}
 
 export interface ChatMessage {
   id: string
@@ -80,19 +95,53 @@ export interface ChatMessage {
   /** Null when the author's account was removed. */
   authorName: string | null
   body: string
-  /** Server time as sent; pass it back unchanged for `after` / `before`. */
+  /** Server times as sent; pass them back unchanged for `since` / `before`. */
   createdAt: string
+  updatedAt: string
+  editedAt: string | null
+  deleted: boolean
+  pinned: boolean
+  replyTo: { id: string; authorName: string | null; body: string; deleted: boolean } | null
+  reactions: ReactionSummary[]
+  poll: Poll | null
 }
 
 export interface Channel {
   id: string
   type: ChannelType
   name: string
+  description: string | null
   teamId: string | null
   directUser: UserSummary | null
+  members: UserSummary[]
   memberCount: number
   unread: number
+  pinnedCount: number
+  canPost: boolean
+  canManage: boolean
+  createdByName: string | null
   lastMessage: ChatMessage | null
+}
+
+export type NotificationType = 'ORDER_ASSIGNED' | 'MENTION' | 'ANNOUNCEMENT' | 'ADDED_TO_GROUP'
+
+export interface AppNotification {
+  id: string
+  type: NotificationType
+  title: string
+  body: string | null
+  link: string | null
+  createdAt: string
+  read: boolean
+}
+
+export interface Analytics {
+  days: { date: string; created: number; delivered: number }[]
+  byStatus: Record<OrderStatus, number>
+  avgDeliveryHours: number | null
+  onTimeRate: number | null
+  topDrivers: { id: string; name: string; delivered: number; active: number }[]
+  teams: { id: string; name: string; delivered: number; active: number }[]
 }
 
 export interface PublicOrder {
@@ -140,6 +189,9 @@ export interface Organization {
   orderCount: number
   activeOrderCount: number
   employeeCount: number
+  active: boolean
+  maxEmployees: number | null
+  features: Feature[]
 }
 
 export interface CompanyInput {
@@ -187,6 +239,7 @@ export interface Me {
   role: Role
   orgId: string | null
   orgName: string | null
+  features: Feature[]
 }
 
 export interface OrgStats {
@@ -310,20 +363,54 @@ export const getChannels = async () => (await api.get<Channel[]>('/org/chat/chan
 
 export const openDirect = async (userId: string) => (await api.post<Channel>('/org/chat/direct', { userId })).data
 
-/** Newest page by default; `before` for older history; `after` to fetch only new messages. */
-export const getMessages = async (channelId: string, opts: { after?: string; before?: string; limit?: number } = {}) =>
+export const createGroup = async (data: { name: string; description?: string; memberIds: string[] }) =>
+  (await api.post<Channel>('/org/chat/groups', data)).data
+
+export const updateGroup = async (id: string, data: { name: string; description?: string; memberIds: string[] }) =>
+  (await api.put<Channel>(`/org/chat/groups/${id}`, data)).data
+
+export const leaveGroup = async (id: string) => { await api.post(`/org/chat/groups/${id}/leave`) }
+
+export const deleteGroup = async (id: string) => { await api.delete(`/org/chat/groups/${id}`) }
+
+/** Newest page by default; `before` for older history; `since` (an updatedAt) for new and changed messages. */
+export const getMessages = async (channelId: string, opts: { since?: string; before?: string; limit?: number } = {}) =>
   (await api.get<{ messages: ChatMessage[]; hasMore: boolean }>(`/org/chat/channels/${channelId}/messages`, { params: opts })).data
 
-export const postMessage = async (channelId: string, body: string) =>
-  (await api.post<ChatMessage>(`/org/chat/channels/${channelId}/messages`, { body })).data
+export const getPinned = async (channelId: string) => (await api.get<ChatMessage[]>(`/org/chat/channels/${channelId}/pins`)).data
 
-export const markChannelRead = async (channelId: string) => {
-  await api.post(`/org/chat/channels/${channelId}/read`)
-}
+export const postMessage = async (channelId: string, body: string, replyToId?: string) =>
+  (await api.post<ChatMessage>(`/org/chat/channels/${channelId}/messages`, { body, replyToId })).data
 
-export const deleteMessage = async (id: string) => {
-  await api.delete(`/org/chat/messages/${id}`)
-}
+export const editMessage = async (id: string, body: string) => (await api.put<ChatMessage>(`/org/chat/messages/${id}`, { body })).data
+
+export const deleteMessage = async (id: string) => { await api.delete(`/org/chat/messages/${id}`) }
+
+export const toggleReaction = async (id: string, emoji: string) =>
+  (await api.post<ChatMessage>(`/org/chat/messages/${id}/reactions`, { emoji })).data
+
+export const pinMessage = async (id: string, pinned: boolean) => (await api.put<ChatMessage>(`/org/chat/messages/${id}/pin`, { pinned })).data
+
+export const createPoll = async (channelId: string, data: { question: string; options: string[]; multipleChoice: boolean }) =>
+  (await api.post<ChatMessage>(`/org/chat/channels/${channelId}/polls`, data)).data
+
+export const votePoll = async (pollId: string, optionIds: string[]) =>
+  (await api.post<ChatMessage>(`/org/chat/polls/${pollId}/vote`, { optionIds })).data
+
+export const closePoll = async (pollId: string) => (await api.post<ChatMessage>(`/org/chat/polls/${pollId}/close`)).data
+
+export const markChannelRead = async (channelId: string) => { await api.post(`/org/chat/channels/${channelId}/read`) }
+
+// ── Notifications & analytics ─────────────────────────────────────────────────
+
+export const getNotifications = async () =>
+  (await api.get<{ unread: number; items: AppNotification[] }>('/notifications', { params: { limit: 30 } })).data
+
+export const markNotificationRead = async (id: string) => { await api.post(`/notifications/${id}/read`) }
+
+export const markAllNotificationsRead = async () => { await api.post('/notifications/read-all') }
+
+export const getAnalytics = async (days = 14) => (await api.get<Analytics>('/org/analytics', { params: { days } })).data
 
 export const getCompany = async () => (await api.get<Organization>('/org/company')).data
 
@@ -350,6 +437,9 @@ export const getOrgUsers = async (orgId: string) => (await api.get<Employee[]>(`
 export const addOrgUser = async (orgId: string, data: {
   fullName: string; username: string; password: string; email?: string; phone?: string; role: OrgRole
 }) => (await api.post<Employee>(`/admin/orgs/${orgId}/users`, data)).data
+
+export const updateOrgSettings = async (id: string, data: { active: boolean; maxEmployees: number | null; features: Feature[] }) =>
+  (await api.put<Organization>(`/admin/orgs/${id}/settings`, data)).data
 
 export const resetUserPassword = async (userId: string, newPassword: string) => {
   await api.patch(`/admin/users/${userId}/password`, { newPassword })

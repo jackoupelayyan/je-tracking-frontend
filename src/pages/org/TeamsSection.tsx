@@ -5,7 +5,7 @@ import { createTeam, deleteTeam, errorMessage, updateTeam, type Employee, type T
 import { useToast } from '../../components/Toast'
 import Modal, { ConfirmModal } from '../../components/Modal'
 import Avatar from '../../components/Avatar'
-import { EmptyState, ErrorBanner, Spinner } from '../../components/ui'
+import { EmptyState, ErrorBanner, SkeletonList } from '../../components/ui'
 import { ROLE_META } from '../../lib/roles'
 
 type Dialog = { kind: 'create' } | { kind: 'edit' | 'delete'; team: Team } | null
@@ -20,7 +20,7 @@ export default function TeamsSection({
   error: unknown
   canManage: boolean
   onViewOrders?: (teamId: string) => void
-  onOpenChat: (teamId: string) => void
+  onOpenChat?: (teamId: string) => void
 }) {
   const qc = useQueryClient()
   const toast = useToast()
@@ -33,7 +33,7 @@ export default function TeamsSection({
     onError: (e) => toast(errorMessage(e), 'error'),
   })
 
-  if (loading) return <div className="flex justify-center py-16"><Spinner className="h-8 w-8" /></div>
+  if (loading) return <SkeletonList count={2} grid />
   if (error) return <ErrorBanner message={errorMessage(error)} />
 
   return (
@@ -47,9 +47,9 @@ export default function TeamsSection({
           {canManage ? 'Create a team like "North region" or "Night shift" and add people to it.' : 'Your company admin can create teams.'}
         </EmptyState>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="stagger grid gap-3 md:grid-cols-2">
           {teams.map((t) => (
-            <div key={t.id} className="card flex flex-col p-4">
+            <div key={t.id} className="card card-hover flex flex-col p-4">
               <div className="flex items-start gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-600"><UsersRound className="h-5 w-5" /></span>
                 <div className="min-w-0 flex-1">
@@ -67,7 +67,7 @@ export default function TeamsSection({
                 {t.members.length > 8 && <span className="px-1 py-0.5 text-xs text-slate-400">+{t.members.length - 8} more</span>}
               </div>
               <div className="mt-3 flex flex-wrap gap-1 border-t border-slate-100 pt-2">
-                <button className="btn-ghost px-2 py-1 text-xs" onClick={() => onOpenChat(t.id)}><MessagesSquare className="h-3.5 w-3.5" /> Chat</button>
+                {onOpenChat && <button className="btn-ghost px-2 py-1 text-xs" onClick={() => onOpenChat(t.id)}><MessagesSquare className="h-3.5 w-3.5" /> Chat</button>}
                 {onViewOrders && <button className="btn-ghost px-2 py-1 text-xs" onClick={() => onViewOrders(t.id)}><Package className="h-3.5 w-3.5" /> Orders</button>}
                 {canManage && (
                   <>

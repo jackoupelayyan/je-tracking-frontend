@@ -3,14 +3,14 @@ import { Activity as ActivityIcon, Lock, MapPin } from 'lucide-react'
 import { errorMessage, getActivity } from '../../api/client'
 import { STATUS, StatusBadge } from '../../lib/status'
 import { formatDateTime, timeAgo } from '../../lib/format'
-import { EmptyState, ErrorBanner, Spinner } from '../../components/ui'
+import { EmptyState, ErrorBanner, SkeletonList } from '../../components/ui'
 import Avatar from '../../components/Avatar'
 
 /** Who did what, newest first. Groups entries by day. */
 export default function ActivityTab() {
   const q = useQuery({ queryKey: ['org', 'activity'], queryFn: () => getActivity(100), refetchInterval: 30_000 })
 
-  if (q.isLoading) return <div className="flex justify-center py-16"><Spinner className="h-8 w-8" /></div>
+  if (q.isLoading) return <SkeletonList count={6} />
   if (q.error) return <ErrorBanner message={errorMessage(q.error)} />
   const items = q.data ?? []
   if (!items.length) return <EmptyState icon={ActivityIcon} title="No activity yet">Updates your team posts on orders will appear here.</EmptyState>
@@ -26,7 +26,7 @@ export default function ActivityTab() {
       {[...days.entries()].map(([day, list]) => (
         <section key={day}>
           <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">{day}</h3>
-          <ol className="card divide-y divide-slate-100">
+          <ol className="card stagger divide-y divide-slate-100 overflow-hidden">
             {list.map((a) => (
               <li key={a.id} className={`flex gap-3 p-4 ${a.internalNote ? 'bg-amber-50/50' : ''}`}>
                 {a.authorName ? <Avatar name={a.authorName} size="sm" /> : <span className={`mt-2 h-2.5 w-2.5 shrink-0 rounded-full ${a.status ? STATUS[a.status].dot : 'bg-slate-300'}`} />}

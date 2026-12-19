@@ -98,7 +98,7 @@ export function OrderCard({
   const internalCount = order.updates.filter((u) => u.internalNote).length
 
   return (
-    <div className="card overflow-hidden transition hover:border-slate-300">
+    <div className="card overflow-hidden transition duration-200 hover:border-slate-300 hover:shadow-md hover:shadow-slate-200/50">
       <div className="flex items-start gap-3 p-4">
         <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${STATUS[order.status].dot}`} />
         <button className="min-w-0 flex-1 text-left" onClick={() => setOpen((o) => !o)} aria-expanded={open}>

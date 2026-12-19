@@ -10,7 +10,7 @@ import { useToast } from '../../components/Toast'
 import Modal, { ConfirmModal } from '../../components/Modal'
 import ResetPasswordModal, { generatePassword } from '../../components/ResetPasswordModal'
 import Avatar from '../../components/Avatar'
-import { CopyButton, EmptyState, ErrorBanner, Spinner } from '../../components/ui'
+import { CopyButton, EmptyState, ErrorBanner, SkeletonList } from '../../components/ui'
 import { ORG_ROLES, ROLE_META } from '../../lib/roles'
 import { timeAgo } from '../../lib/format'
 
@@ -19,6 +19,8 @@ type Dialog = { kind: 'create' } | { kind: 'edit' | 'password' | 'delete'; emp: 
 export default function TeamTab(props: {
   team: Employee[]
   teams: Team[]
+  teamsEnabled: boolean
+  chatEnabled: boolean
   teamsLoading: boolean
   teamsError: unknown
   loading: boolean
@@ -28,13 +30,13 @@ export default function TeamTab(props: {
   /** Omitted for drivers, who only see their own orders. */
   onViewOrders?: (employeeId: string) => void
   onViewTeamOrders?: (teamId: string) => void
-  onMessage: (employeeId: string) => void
+  onMessage?: (employeeId: string) => void
   onOpenChat: (teamId: string) => void
 }) {
   const [view, setView] = useState<'people' | 'teams'>('people')
   return (
     <div>
-      <div className="mb-5 grid w-fit grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm font-medium">
+      <div className={`mb-5 grid w-fit grid-cols-2 gap-1 rounded-xl bg-slate-200/60 p-1 text-sm font-medium ${props.teamsEnabled ? '' : 'hidden'}`}>
         <button onClick={() => setView('people')} className={`rounded-lg px-4 py-1.5 ${view === 'people' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
           People ({props.team.filter((e) => e.active).length})
         </button>
@@ -42,7 +44,7 @@ export default function TeamTab(props: {
           Teams ({props.teams.length})
         </button>
       </div>
-      {view === 'people' ? (
+      {view === 'people' || !props.teamsEnabled ? (
         <PeopleSection {...props} />
       ) : (
         <TeamsSection
@@ -52,7 +54,7 @@ export default function TeamTab(props: {
           error={props.teamsError}
           canManage={props.canManage}
           onViewOrders={props.onViewTeamOrders}
-          onOpenChat={props.onOpenChat}
+          onOpenChat={props.chatEnabled ? props.onOpenChat : undefined}
         />
       )}
     </div>
@@ -68,7 +70,7 @@ function PeopleSection({
   canManage: boolean
   myId?: string
   onViewOrders?: (employeeId: string) => void
-  onMessage: (employeeId: string) => void
+  onMessage?: (employeeId: string) => void
 }) {
   const qc = useQueryClient()
   const toast = useToast()
@@ -107,7 +109,7 @@ function PeopleSection({
             <button
               key={r}
               onClick={() => setRoleFilter(r)}
-              className={`card p-3 text-left transition hover:border-slate-300 ${roleFilter === r ? 'ring-2 ring-blue-500' : ''}`}
+              className={`card card-hover p-3 text-left ${roleFilter === r ? 'ring-2 ring-blue-500' : ''}`}
             >
               <p className="text-xs text-slate-500">{r === 'ALL' ? 'Active employees' : `${ROLE_META[r].label}s`}</p>
               <p className="text-2xl font-bold tabular-nums">{n}</p>
@@ -130,7 +132,7 @@ function PeopleSection({
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-16"><Spinner className="h-8 w-8" /></div>
+        <SkeletonList count={4} grid />
       ) : error ? (
         <ErrorBanner message={errorMessage(error)} />
       ) : list.length === 0 ? (
@@ -138,9 +140,9 @@ function PeopleSection({
           {canManage && !team.length && 'Add dispatchers and drivers so they can sign in with their own accounts.'}
         </EmptyState>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="stagger grid gap-3 md:grid-cols-2">
           {list.map((emp) => (
-            <div key={emp.id} className={`card flex gap-3 p-4 ${emp.active ? '' : 'opacity-60'}`}>
+            <div key={emp.id} className={`card card-hover flex gap-3 p-4 ${emp.active ? '' : 'opacity-60'}`}>
               <Avatar name={emp.fullName} size="lg" muted={!emp.active} />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -164,7 +166,7 @@ function PeopleSection({
                   <span className="text-slate-400">{emp.lastLoginAt ? `Last sign-in ${timeAgo(emp.lastLoginAt)}` : 'Never signed in'}</span>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-1">
-                  {emp.id !== myId && emp.active && (
+                  {onMessage && emp.id !== myId && emp.active && (
                     <button className="btn-ghost px-2 py-1 text-xs" onClick={() => onMessage(emp.id)}>
                       <MessageSquare className="h-3.5 w-3.5" /> Message
                     </button>

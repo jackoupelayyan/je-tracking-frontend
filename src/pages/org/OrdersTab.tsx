@@ -11,7 +11,7 @@ import { useToast } from '../../components/Toast'
 import { ConfirmModal } from '../../components/Modal'
 import { AssigneeSelect, OrderFormModal, UpdateModal } from '../../components/OrderModals'
 import { FilterBar, OrderCard, matchesSearch, sortOrders, statusCounts, type SortKey } from '../../components/OrderList'
-import { CopyButton, EmptyState, ErrorBanner, Spinner, StatCard } from '../../components/ui'
+import { CopyButton, EmptyState, ErrorBanner, SkeletonList, StatCard } from '../../components/ui'
 import { downloadOrdersCsv } from '../../lib/csv'
 import { isOverdue, trackingUrl } from '../../lib/format'
 import { canManageOrders } from '../../lib/roles'
@@ -19,7 +19,7 @@ import { canManageOrders } from '../../lib/roles'
 type Dialog = { kind: 'create' } | { kind: 'edit' | 'update' | 'delete'; order: Order } | null
 
 export default function OrdersTab({ team, teams, myId }: { team: Employee[]; teams: Team[]; myId?: string }) {
-  const { role } = useAuth()
+  const { role, hasFeature } = useAuth()
   const manager = canManageOrders(role)
   const toast = useToast()
   const qc = useQueryClient()
@@ -68,7 +68,7 @@ export default function OrdersTab({ team, teams, myId }: { team: Employee[]; tea
 
   return (
     <>
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="stagger mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label={manager ? 'Total orders' : 'My orders'} value={stats?.total ?? '–'} icon={Package} hint={stats && `+${stats.createdLast7Days} this week`} onClick={() => setStatus('ALL')} active={status === 'ALL'} />
         <StatCard label="In progress" value={inProgress ?? '–'} icon={Truck} accent="bg-violet-50 text-violet-600" hint={lateCount > 0 ? <span className="text-amber-600">{lateCount} running late</span> : 'Pending + on the way'} />
         {manager ? (
@@ -100,9 +100,9 @@ export default function OrdersTab({ team, teams, myId }: { team: Employee[]; tea
                 {team.map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}
               </select>
             )}
-            <button className="btn-secondary" disabled={!visible.length} onClick={() => downloadOrdersCsv(visible, `orders-${new Date().toISOString().slice(0, 10)}.csv`)} title="Export the orders shown to CSV">
+            {hasFeature('EXPORT') && <button className="btn-secondary" disabled={!visible.length} onClick={() => downloadOrdersCsv(visible, `orders-${new Date().toISOString().slice(0, 10)}.csv`)} title="Export the orders shown to CSV">
               <Download className="h-4 w-4" /> <span className="hidden sm:inline">Export</span>
-            </button>
+            </button>}
             {manager && (
               <button onClick={() => setDialog({ kind: 'create' })} className="btn-primary">
                 <Plus className="h-4 w-4" /> <span className="hidden sm:inline">New order</span>
@@ -113,7 +113,7 @@ export default function OrdersTab({ team, teams, myId }: { team: Employee[]; tea
       />
 
       {ordersQ.isLoading ? (
-        <div className="flex justify-center py-20"><Spinner className="h-8 w-8" /></div>
+        <SkeletonList count={5} />
       ) : ordersQ.error ? (
         <ErrorBanner message={errorMessage(ordersQ.error)} />
       ) : orders.length === 0 ? (
@@ -131,7 +131,7 @@ export default function OrdersTab({ team, teams, myId }: { team: Employee[]; tea
           {(assignee || teamFilter) && <div className="mt-3"><button className="btn-secondary" onClick={() => { setAssignee(''); setTeamFilter('') }}>Clear filters</button></div>}
         </EmptyState>
       ) : (
-        <div className="space-y-3">
+        <div className="stagger space-y-3">
           {visible.map((order) => (
             <OrderCard
               key={order.id}
@@ -193,6 +193,7 @@ export default function OrdersTab({ team, teams, myId }: { team: Employee[]; tea
       {dialog?.kind === 'update' && (
         <UpdateModal
           order={dialog.order}
+          allowInternal={hasFeature('INTERNAL_NOTES')}
           onClose={() => setDialog(null)}
           onSubmit={async (data) => { await addOrderUpdate(dialog.order.id, data); toast(data.internalNote ? 'Internal note added' : 'Update posted'); refresh() }}
         />

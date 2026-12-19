@@ -179,9 +179,10 @@ export function AssigneeSelect({
 
 /** Post a timeline update, optionally moving the order to a new status. */
 export function UpdateModal({
-  order, onClose, onSubmit,
+  order, onClose, onSubmit, allowInternal = true,
 }: {
   order: Order
+  allowInternal?: boolean
   onClose: () => void
   onSubmit: (data: { message: string; location?: string; status?: OrderStatus; internalNote?: boolean }) => Promise<unknown>
 }) {
@@ -221,7 +222,7 @@ export function UpdateModal({
     <Modal open onClose={onClose} title="Post update" subtitle={<><span className="font-mono">{order.trackingNumber}</span> · {order.customerName}</>}>
       <form onSubmit={submit} className="space-y-4 p-5">
         {error && <ErrorBanner message={error} />}
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm font-medium">
+        <div className={`grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 text-sm font-medium ${allowInternal ? '' : 'hidden'}`}>
           <button type="button" onClick={() => setInternal(false)} className={`rounded-lg py-2 ${!internal ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
             Customer update
           </button>
