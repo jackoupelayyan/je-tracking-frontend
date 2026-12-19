@@ -28,6 +28,8 @@ export function errorMessage(err: unknown, fallback = 'Something went wrong. Ple
     if (!err.response) return 'Cannot reach the server. Check your connection and try again.'
     const data = err.response.data as { message?: string } | undefined
     if (data?.message) return data.message
+    // The dev proxy answers 5xx with no body when the backend isn't running.
+    if (err.response.status >= 500) return 'The server is not responding. Make sure the backend is running, then try again.'
   }
   return fallback
 }
