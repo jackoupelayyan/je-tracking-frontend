@@ -294,8 +294,10 @@
     content: ""; position: absolute; inset: 0 16px auto; height: 1px; border-radius: 1px; pointer-events: none;
     background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .35), transparent);
   }
-  .glass-hover { transition: transform .25s var(--ease-out-expo), border-color .25s, box-shadow .25s }
-  .glass-hover:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, .16) }
+  /* Hover lift uses the separate `translate` property: GSAP Flip moves panels with `transform`, and a CSS
+     transition on `transform` would animate panels back from their Flip offsets after every page change. */
+  .glass-hover { transition: translate .25s var(--ease-out-expo), border-color .25s, box-shadow .25s }
+  .glass-hover:hover { translate: 0 -2px; border-color: rgba(255, 255, 255, .16) }
 
   /* Existing cards become glass; inside a panel they become a subtle inset row (cheaper: no extra blur). */
   .card {
@@ -307,8 +309,8 @@
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
   }
   .glass .card { background: rgba(255, 255, 255, .035); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none }
-  .card-hover { transition: transform .25s var(--ease-out-expo), border-color .25s, background-color .25s }
-  .card-hover:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, .16) }
+  .card-hover { transition: translate .25s var(--ease-out-expo), border-color .25s, background-color .25s }
+  .card-hover:hover { translate: 0 -2px; border-color: rgba(255, 255, 255, .16) }
 }
 
 /* ── Light-theme leftovers re-skinned for dark glass (unlayered: wins over utilities) ── */

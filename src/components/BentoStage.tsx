@@ -76,32 +76,42 @@ export default function BentoStage({ pageKey, panels, onTransitionStart }: {
     const slots = () => slotRefs.current.filter(Boolean) as HTMLElement[]
     const contents = (n: number) => contentRefs.current.slice(0, n).filter(Boolean) as HTMLElement[]
 
-    // A click during a running transition: stop it where it is and snap everything to a clean state,
-    // then start from the current layout. (Its pending swap never runs, so React state stays consistent.)
+    // Puts every panel and its content back to its plain, at-rest state: no leftover transform,
+    // position, size or opacity from an animation (including GSAP's cached transform values).
+    const normalize = () => {
+      gsap.killTweensOf([stage, ...slots(), ...contents(SLOTS)])
+      gsap.set([...slots(), ...contents(SLOTS)], { x: 0, y: 0, scale: 1, opacity: 1 })
+      gsap.set([...slots(), ...contents(SLOTS)], { clearProps: 'all' })
+      gsap.set(stage, { clearProps: 'height' })
+    }
+
+    // A click during a running transition: finish any panel movement first (so nothing is left mid-flight
+    // or offset), stop the rest, reset everything, then start from the current layout.
+    // (Its pending swap never runs, so React state stays consistent.)
     if (tl.current) {
+      Flip.killFlipsOf(slots(), true)
       tl.current.kill()
       tl.current = null
-      Flip.killFlipsOf(slots(), true)
-      gsap.killTweensOf([stage, ...slots(), ...contents(SLOTS)])
-      gsap.set(stage, { clearProps: 'height' })
-      gsap.set(slots(), { clearProps: 'opacity,transform,position,top,left,width,height' })
+      normalize()
     }
     onStartRef.current?.()
     const oldCount = lastPanels.current.length
     const newCount = countRef.current
 
     if (prefersReducedMotion()) {
-      const t = gsap.timeline({ onComplete: () => { tl.current = null } })
+      const t = gsap.timeline({ onComplete: () => { tl.current = null; normalize() } })
       tl.current = t
       t.to(contents(oldCount), { opacity: 0, duration: 0.12 })
       t.add(() => {
         flushSync(() => setShownKey(pageKey))
-        gsap.fromTo(contents(newCount), { opacity: 0 }, { opacity: 1, duration: 0.2, clearProps: 'opacity' })
+        // Part of the timeline, so the end-of-transition reset runs after the fade, not during it.
+        t.fromTo(contents(newCount), { opacity: 0 }, { opacity: 1, duration: 0.2 }, '>')
       })
       return
     }
 
-    const t = gsap.timeline({ onComplete: () => { tl.current = null } })
+    // Safety net: every transition ends with all panels at rest, whatever happened during it.
+    const t = gsap.timeline({ onComplete: () => { tl.current = null; normalize() } })
     tl.current = t
     const leaving = slots().slice(newCount, oldCount)
 
@@ -118,7 +128,10 @@ export default function BentoStage({ pageKey, panels, onTransitionStart }: {
       const toHeight = stage.offsetHeight
       const fresh = contents(newCount)
       gsap.set(fresh, { opacity: 0, y: 8 })
-      gsap.set(leaving, { clearProps: 'opacity,transform' })
+      // The shrink-away tween may still be running: stop it before resetting those panels.
+      gsap.killTweensOf(leaving)
+      gsap.set(leaving, { scale: 1, opacity: 1 })
+      gsap.set(leaving, { clearProps: 'all' })
 
       t.fromTo(stage, { height: fromHeight }, { height: toHeight, duration: 0.6, ease: 'power3.inOut', clearProps: 'height' }, '>')
       t.add(Flip.from(state, {
