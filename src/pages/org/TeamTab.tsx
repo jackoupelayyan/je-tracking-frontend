@@ -35,7 +35,7 @@ export default function TeamTab(props: {
 }) {
   const [view, setView] = useState<'people' | 'teams'>('people')
   return (
-    <div>
+    <div className="p-4 sm:p-5">
       <div className={`mb-5 grid w-fit grid-cols-2 gap-1 rounded-xl bg-slate-200/60 p-1 text-sm font-medium ${props.teamsEnabled ? '' : 'hidden'}`}>
         <button onClick={() => setView('people')} className={`rounded-lg px-4 py-1.5 ${view === 'people' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'}`}>
           People ({props.team.filter((e) => e.active).length})
@@ -102,24 +102,12 @@ function PeopleSection({
 
   return (
     <div>
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {(['ALL', ...ORG_ROLES] as const).map((r) => {
-          const n = team.filter((e) => e.active && (r === 'ALL' || e.role === r)).length
-          return (
-            <button
-              key={r}
-              onClick={() => setRoleFilter(r)}
-              className={`card card-hover p-3 text-left ${roleFilter === r ? 'ring-2 ring-blue-500' : ''}`}
-            >
-              <p className="text-xs text-slate-500">{r === 'ALL' ? 'Active employees' : `${ROLE_META[r].label}s`}</p>
-              <p className="text-2xl font-bold tabular-nums">{n}</p>
-            </button>
-          )
-        })}
-      </div>
-
       <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <input type="search" className="input flex-1" placeholder="Search by name, username, email, phone…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search employees" />
+        <select className="input w-auto" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as OrgRole | 'ALL')} aria-label="Filter by role">
+          <option value="ALL">All roles</option>
+          {ORG_ROLES.map((r) => <option key={r} value={r}>{ROLE_META[r].label}s</option>)}
+        </select>
         {inactiveCount > 0 && (
           <label className="flex items-center gap-2 text-sm whitespace-nowrap text-slate-600">
             <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} className="h-4 w-4 rounded" />

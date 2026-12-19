@@ -6,6 +6,7 @@ import { errorMessage } from '../api/client'
 import { JEMonogram } from '../components/Logo'
 import { ErrorBanner } from '../components/ui'
 import { homeFor } from '../components/ProtectedRoute'
+import GlowBackground from '../components/GlowBackground'
 
 export default function LoginPage() {
   const { login, isAuthenticated, role, expiredNotice } = useAuth()
@@ -36,20 +37,19 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-slate-950 p-4">
-      <div className="pointer-events-none absolute -top-40 -left-40 h-[500px] w-[500px] animate-pulse rounded-full bg-blue-600/30 blur-3xl [animation-duration:6s]" />
-      <div className="pointer-events-none absolute -right-40 -bottom-40 h-[500px] w-[500px] animate-pulse rounded-full bg-emerald-500/20 blur-3xl [animation-duration:8s]" />
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden p-4">
+      <GlowBackground spot={1} />
 
       <div className="animate-pop-in relative w-full max-w-sm">
         <div className="mb-8 text-center">
-          <div className="mb-4 inline-flex rounded-3xl border border-white/15 bg-white/10 p-2 shadow-2xl backdrop-blur-md">
+          <div className="glass mb-4 inline-flex !rounded-3xl p-2">
             <JEMonogram sizePx={64} />
           </div>
           <h1 className="text-3xl font-black tracking-tight text-white">Welcome back</h1>
           <p className="mt-1 text-sm text-slate-400">Sign in to the JE staff portal</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5 rounded-2xl bg-white p-7 shadow-2xl">
+        <form onSubmit={handleSubmit} className="glass space-y-5 p-7">
           {expiredNotice && !error && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Your session ended. Please sign in again.</div>
           )}

@@ -8,6 +8,7 @@ import { PROGRESS_STEPS, STATUS, StatusBadge } from '../lib/status'
 import { formatDate, formatDateTime, isOverdue, timeAgo, trackingUrl } from '../lib/format'
 import { CopyButton, ErrorBanner, Spinner } from '../components/ui'
 import Logo from '../components/Logo'
+import GlowBackground from '../components/GlowBackground'
 
 const RECENT_KEY = 'recentTracking'
 const readRecent = (): string[] => {
@@ -61,15 +62,16 @@ export default function TrackPage() {
   const notFound = axios.isAxiosError(error) && error.response?.status === 404
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-blue-50/60">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
+    <div className="relative min-h-screen">
+      <GlowBackground spot={tracking ? 2 : 0} />
+      <header className="sticky top-0 z-30 border-b border-white/[.06] backdrop-blur-xl" style={{ background: 'rgba(7,10,24,.55)' }}>
         <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
           <Link to="/track"><Logo size="md" subtitle="Real-Time Order Tracking" /></Link>
           <Link to="/login" className="btn-secondary px-3 py-1.5 text-xs">Staff Portal <ArrowRight className="h-3.5 w-3.5" /></Link>
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-4 py-8 sm:py-12">
+      <main className="relative z-10 mx-auto max-w-3xl px-4 py-8 sm:py-12">
         {!tracking && (
           <div className="animate-page mb-8 text-center">
             <h1 className="text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">Where's my package?</h1>
@@ -129,7 +131,7 @@ export default function TrackPage() {
         )}
       </main>
 
-      <footer className="pb-8 text-center text-xs text-slate-400">© {new Date().getFullYear()} JE Track</footer>
+      <footer className="relative z-10 pb-8 text-center text-xs text-slate-400">© {new Date().getFullYear()} JE Track</footer>
     </div>
   )
 }

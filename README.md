@@ -33,7 +33,16 @@ The official web frontend for the **JE** real-time order tracking and logistics 
   - See each company's employees, add another admin, reset passwords, deactivate or reactivate accounts.
   - All orders across companies with search, status / company filters and CSV export.
 - 🔐 **Accounts** — edit your own profile and password, automatic sign-out when the session expires or the account is deactivated, role-aware redirects.
-- ✨ **Look & feel:** sidebar layout (drawer on phones), Inter font, page transitions, staggered lists, count-up numbers, content-shaped loading placeholders, animated charts, dialogs and toasts. All motion turns off when the device asks for reduced motion.
+- ✨ **Look & feel — dark glassmorphism:**
+  - Near-black navy base with three large blurred glows (violet, teal, magenta) that drift slowly and glide to new spots on every page change.
+  - Glass panels (gradient fill, 24px backdrop blur, hairline border with a bright top edge), Inter, tabular numbers.
+  - Floating glass sidebar with a glowing pill that slides to the active link, order search (Ctrl/⌘+K), badges and the user card; top bar with title, live "things need you today" subtitle, date range, theme switcher, notifications and avatar.
+  - **Bento layouts** per page, all from real data: stat cards with % change and sparklines (where a history exists), an area chart that draws in, a progress ring that sweeps, bars that grow, progress rows.
+  - **Page transitions (GSAP + Flip):** panels stay mounted across pages; old content fades out (0.15s), the empty glass panels glide and resize to the new layout (0.6s, power3.inOut, stagger 0.02s — width/height, so corners and text never stretch), extra panels fade and scale in/out, and new content rises in (stagger 0.04s). Clicking quickly finishes the running transition cleanly and starts the next; it never freezes. Reduced motion → simple fade.
+  - **Five themes** (Violet, Ocean, Emerald, Sunset, Mono) via CSS variables, remembered per browser. Existing Tailwind colours are mapped to the theme, so every screen (forms, dialogs, chat) follows it.
+  - Desktop 12-column grid, tablets 2 columns, phones 1 column with a slide-out menu; lighter blur on phones and slow devices; visible keyboard focus.
+
+> Animation code: `src/components/BentoStage.tsx` (Flip transitions), `src/components/glass/charts.tsx` (numbers, charts, ring, bars), `src/components/GlowBackground.tsx`; themes in `src/index.css` and `src/lib/theme.tsx`.
 
 ---
 
@@ -41,7 +50,8 @@ The official web frontend for the **JE** real-time order tracking and logistics 
 
 - **Framework**: React 19 + TypeScript
 - **Bundler & Dev Server**: Vite
-- **Styling**: Tailwind CSS v4 (`@tailwindcss/vite`)
+- **Styling**: Tailwind CSS v4 (`@tailwindcss/vite`), CSS-variable themes
+- **Animation**: GSAP 3 + Flip
 - **Data fetching**: TanStack Query
 - **Icons**: Lucide React
 - **HTTP Client**: Axios with JWT interceptors

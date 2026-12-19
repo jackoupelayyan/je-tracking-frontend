@@ -14,7 +14,7 @@ const ICONS: Record<NotificationType, { icon: LucideIcon; tone: string }> = {
 
 export const NOTIFICATIONS_KEY = ['org', 'notifications']
 
-export default function NotificationBell({ dark = false }: { dark?: boolean }) {
+export default function NotificationBell() {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
@@ -44,23 +44,23 @@ export default function NotificationBell({ dark = false }: { dark?: boolean }) {
   }
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative h-full w-full" ref={ref}>
       <button
         onClick={() => setOpen((o) => !o)}
-        className={`relative rounded-xl p-2 transition ${dark ? 'text-slate-300 hover:bg-white/10 hover:text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}
+        className="relative flex h-full w-full items-center justify-center rounded-xl text-slate-500 transition hover:text-slate-900"
         aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
         aria-expanded={open}
       >
-        <Bell className={`h-5 w-5 ${unread ? 'origin-top animate-[wiggle_1s_ease-in-out]' : ''}`} />
+        <Bell className={`h-[18px] w-[18px] ${unread ? 'origin-top animate-[wiggle_1s_ease-in-out]' : ''}`} />
         {unread > 0 && (
-          <span className="animate-bounce-in absolute -top-0.5 -right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-white tabular-nums">
+          <span className="animate-bounce-in absolute -top-1.5 -right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white tabular-nums" style={{ background: 'var(--accent-3)', boxShadow: '0 0 12px color-mix(in srgb, var(--accent-3) 70%, transparent)' }}>
             {unread > 99 ? '99+' : unread}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="animate-pop-in absolute right-0 z-50 mt-2 w-[min(92vw,380px)] origin-top-right overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-800 shadow-2xl shadow-slate-900/10">
+        <div className="animate-pop-in absolute top-full right-0 z-50 mt-3 w-[min(92vw,380px)] origin-top-right overflow-hidden rounded-2xl border border-white/10 text-slate-800 shadow-2xl" style={{ background: 'var(--surface)', backdropFilter: 'blur(20px)' }}>
           <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
             <p className="font-semibold">Notifications</p>
             {unread > 0 && (

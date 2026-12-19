@@ -8,43 +8,336 @@
   --ease-out-expo: cubic-bezier(.16, 1, .3, 1);
 }
 
+/* ── Themes ───────────────────────────────────────────────────────────────────
+   Each theme sets the base, the three background glows and the accents.
+   Everything else (including Tailwind's blue/violet/… utilities) derives from these. */
+:root, [data-theme="violet"] {
+  --bg: #070A18;
+  --glow-1: #4B35C8; --glow-2: #0F7C7C; --glow-3: #8A1C5C;
+  --accent: #8B7CFF; --accent-2: #4DE8E0; --accent-3: #F0559F; --accent-4: #FFC15E;
+  --pos: #3DDC97; --neg: #FF5C7A;
+}
+[data-theme="ocean"] {
+  --bg: #050B17;
+  --glow-1: #1450B8; --glow-2: #0A7FA8; --glow-3: #2B2A9C;
+  --accent: #4C9DFF; --accent-2: #40E0F0; --accent-3: #9B8CFF; --accent-4: #FFC15E;
+  --pos: #3DDC97; --neg: #FF5C7A;
+}
+[data-theme="emerald"] {
+  --bg: #04110E;
+  --glow-1: #0E7A55; --glow-2: #1F6F8B; --glow-3: #5B7A12;
+  --accent: #34D399; --accent-2: #5EEAD4; --accent-3: #A3E635; --accent-4: #FFC15E;
+  --pos: #4ADE80; --neg: #FF5C7A;
+}
+[data-theme="sunset"] {
+  --bg: #120710;
+  --glow-1: #B4361F; --glow-2: #9C2A6E; --glow-3: #C2780F;
+  --accent: #FF7A59; --accent-2: #FFB547; --accent-3: #F0559F; --accent-4: #FFD166;
+  --pos: #3DDC97; --neg: #FF5C7A;
+}
+[data-theme="mono"] {
+  --bg: #08090C;
+  --glow-1: #3A3F52; --glow-2: #2C3140; --glow-3: #45434F;
+  --accent: #8F97B3; --accent-2: #C3C9DB; --accent-3: #A7ADC2; --accent-4: #D9C79A;
+  --pos: #7FD8A8; --neg: #F08497;
+}
+
+:root {
+  color-scheme: dark;
+  /* Slate becomes the light-on-dark text scale and translucent surfaces. */
+  --color-slate-50: rgba(255, 255, 255, .03);
+  --color-slate-100: rgba(255, 255, 255, .06);
+  --color-slate-200: rgba(255, 255, 255, .10);
+  --color-slate-300: rgba(255, 255, 255, .20);
+  --color-slate-400: #9CA2C1;
+  --color-slate-500: #AEB4CF;
+  --color-slate-600: #C4C9DE;
+  --color-slate-700: #D7DBEB;
+  --color-slate-800: #E7EAF5;
+  --color-slate-900: #F4F6FC;
+  --color-slate-950: #070A18;
+  --color-blue-50: color-mix(in srgb, var(--accent) 14%, transparent);
+  --color-blue-100: color-mix(in srgb, var(--accent) 22%, transparent);
+  --color-blue-200: color-mix(in srgb, var(--accent) 34%, transparent);
+  --color-blue-300: color-mix(in oklab, var(--accent) 55%, white);
+  --color-blue-400: color-mix(in oklab, var(--accent) 82%, white);
+  --color-blue-500: var(--accent);
+  --color-blue-600: color-mix(in oklab, var(--accent) 90%, black);
+  --color-blue-700: color-mix(in oklab, var(--accent) 62%, white);
+  --color-blue-800: color-mix(in oklab, var(--accent) 55%, white);
+  --color-blue-900: color-mix(in oklab, var(--accent) 45%, white);
+  --color-blue-950: color-mix(in oklab, var(--accent) 40%, black);
+  --color-indigo-50: color-mix(in srgb, var(--accent) 14%, transparent);
+  --color-indigo-100: color-mix(in srgb, var(--accent) 22%, transparent);
+  --color-indigo-200: color-mix(in srgb, var(--accent) 34%, transparent);
+  --color-indigo-300: color-mix(in oklab, var(--accent) 55%, white);
+  --color-indigo-400: color-mix(in oklab, var(--accent) 82%, white);
+  --color-indigo-500: var(--accent);
+  --color-indigo-600: color-mix(in oklab, var(--accent) 90%, black);
+  --color-indigo-700: color-mix(in oklab, var(--accent) 62%, white);
+  --color-indigo-800: color-mix(in oklab, var(--accent) 55%, white);
+  --color-indigo-900: color-mix(in oklab, var(--accent) 45%, white);
+  --color-indigo-950: color-mix(in oklab, var(--accent) 40%, black);
+  --color-violet-50: color-mix(in srgb, var(--accent-2) 14%, transparent);
+  --color-violet-100: color-mix(in srgb, var(--accent-2) 22%, transparent);
+  --color-violet-200: color-mix(in srgb, var(--accent-2) 34%, transparent);
+  --color-violet-300: color-mix(in oklab, var(--accent-2) 55%, white);
+  --color-violet-400: color-mix(in oklab, var(--accent-2) 82%, white);
+  --color-violet-500: var(--accent-2);
+  --color-violet-600: color-mix(in oklab, var(--accent-2) 90%, black);
+  --color-violet-700: color-mix(in oklab, var(--accent-2) 62%, white);
+  --color-violet-800: color-mix(in oklab, var(--accent-2) 55%, white);
+  --color-violet-900: color-mix(in oklab, var(--accent-2) 45%, white);
+  --color-violet-950: color-mix(in oklab, var(--accent-2) 40%, black);
+  --color-sky-50: color-mix(in srgb, var(--accent-2) 14%, transparent);
+  --color-sky-100: color-mix(in srgb, var(--accent-2) 22%, transparent);
+  --color-sky-200: color-mix(in srgb, var(--accent-2) 34%, transparent);
+  --color-sky-300: color-mix(in oklab, var(--accent-2) 55%, white);
+  --color-sky-400: color-mix(in oklab, var(--accent-2) 82%, white);
+  --color-sky-500: var(--accent-2);
+  --color-sky-600: color-mix(in oklab, var(--accent-2) 90%, black);
+  --color-sky-700: color-mix(in oklab, var(--accent-2) 62%, white);
+  --color-sky-800: color-mix(in oklab, var(--accent-2) 55%, white);
+  --color-sky-900: color-mix(in oklab, var(--accent-2) 45%, white);
+  --color-sky-950: color-mix(in oklab, var(--accent-2) 40%, black);
+  --color-teal-50: color-mix(in srgb, var(--accent-2) 14%, transparent);
+  --color-teal-100: color-mix(in srgb, var(--accent-2) 22%, transparent);
+  --color-teal-200: color-mix(in srgb, var(--accent-2) 34%, transparent);
+  --color-teal-300: color-mix(in oklab, var(--accent-2) 55%, white);
+  --color-teal-400: color-mix(in oklab, var(--accent-2) 82%, white);
+  --color-teal-500: var(--accent-2);
+  --color-teal-600: color-mix(in oklab, var(--accent-2) 90%, black);
+  --color-teal-700: color-mix(in oklab, var(--accent-2) 62%, white);
+  --color-teal-800: color-mix(in oklab, var(--accent-2) 55%, white);
+  --color-teal-900: color-mix(in oklab, var(--accent-2) 45%, white);
+  --color-teal-950: color-mix(in oklab, var(--accent-2) 40%, black);
+  --color-cyan-50: color-mix(in srgb, var(--accent-2) 14%, transparent);
+  --color-cyan-100: color-mix(in srgb, var(--accent-2) 22%, transparent);
+  --color-cyan-200: color-mix(in srgb, var(--accent-2) 34%, transparent);
+  --color-cyan-300: color-mix(in oklab, var(--accent-2) 55%, white);
+  --color-cyan-400: color-mix(in oklab, var(--accent-2) 82%, white);
+  --color-cyan-500: var(--accent-2);
+  --color-cyan-600: color-mix(in oklab, var(--accent-2) 90%, black);
+  --color-cyan-700: color-mix(in oklab, var(--accent-2) 62%, white);
+  --color-cyan-800: color-mix(in oklab, var(--accent-2) 55%, white);
+  --color-cyan-900: color-mix(in oklab, var(--accent-2) 45%, white);
+  --color-cyan-950: color-mix(in oklab, var(--accent-2) 40%, black);
+  --color-fuchsia-50: color-mix(in srgb, var(--accent-3) 14%, transparent);
+  --color-fuchsia-100: color-mix(in srgb, var(--accent-3) 22%, transparent);
+  --color-fuchsia-200: color-mix(in srgb, var(--accent-3) 34%, transparent);
+  --color-fuchsia-300: color-mix(in oklab, var(--accent-3) 55%, white);
+  --color-fuchsia-400: color-mix(in oklab, var(--accent-3) 82%, white);
+  --color-fuchsia-500: var(--accent-3);
+  --color-fuchsia-600: color-mix(in oklab, var(--accent-3) 90%, black);
+  --color-fuchsia-700: color-mix(in oklab, var(--accent-3) 62%, white);
+  --color-fuchsia-800: color-mix(in oklab, var(--accent-3) 55%, white);
+  --color-fuchsia-900: color-mix(in oklab, var(--accent-3) 45%, white);
+  --color-fuchsia-950: color-mix(in oklab, var(--accent-3) 40%, black);
+  --color-pink-50: color-mix(in srgb, var(--accent-3) 14%, transparent);
+  --color-pink-100: color-mix(in srgb, var(--accent-3) 22%, transparent);
+  --color-pink-200: color-mix(in srgb, var(--accent-3) 34%, transparent);
+  --color-pink-300: color-mix(in oklab, var(--accent-3) 55%, white);
+  --color-pink-400: color-mix(in oklab, var(--accent-3) 82%, white);
+  --color-pink-500: var(--accent-3);
+  --color-pink-600: color-mix(in oklab, var(--accent-3) 90%, black);
+  --color-pink-700: color-mix(in oklab, var(--accent-3) 62%, white);
+  --color-pink-800: color-mix(in oklab, var(--accent-3) 55%, white);
+  --color-pink-900: color-mix(in oklab, var(--accent-3) 45%, white);
+  --color-pink-950: color-mix(in oklab, var(--accent-3) 40%, black);
+  --color-rose-50: color-mix(in srgb, var(--accent-3) 14%, transparent);
+  --color-rose-100: color-mix(in srgb, var(--accent-3) 22%, transparent);
+  --color-rose-200: color-mix(in srgb, var(--accent-3) 34%, transparent);
+  --color-rose-300: color-mix(in oklab, var(--accent-3) 55%, white);
+  --color-rose-400: color-mix(in oklab, var(--accent-3) 82%, white);
+  --color-rose-500: var(--accent-3);
+  --color-rose-600: color-mix(in oklab, var(--accent-3) 90%, black);
+  --color-rose-700: color-mix(in oklab, var(--accent-3) 62%, white);
+  --color-rose-800: color-mix(in oklab, var(--accent-3) 55%, white);
+  --color-rose-900: color-mix(in oklab, var(--accent-3) 45%, white);
+  --color-rose-950: color-mix(in oklab, var(--accent-3) 40%, black);
+  --color-purple-50: color-mix(in srgb, var(--accent) 14%, transparent);
+  --color-purple-100: color-mix(in srgb, var(--accent) 22%, transparent);
+  --color-purple-200: color-mix(in srgb, var(--accent) 34%, transparent);
+  --color-purple-300: color-mix(in oklab, var(--accent) 55%, white);
+  --color-purple-400: color-mix(in oklab, var(--accent) 82%, white);
+  --color-purple-500: var(--accent);
+  --color-purple-600: color-mix(in oklab, var(--accent) 90%, black);
+  --color-purple-700: color-mix(in oklab, var(--accent) 62%, white);
+  --color-purple-800: color-mix(in oklab, var(--accent) 55%, white);
+  --color-purple-900: color-mix(in oklab, var(--accent) 45%, white);
+  --color-purple-950: color-mix(in oklab, var(--accent) 40%, black);
+  --color-amber-50: color-mix(in srgb, var(--accent-4) 14%, transparent);
+  --color-amber-100: color-mix(in srgb, var(--accent-4) 22%, transparent);
+  --color-amber-200: color-mix(in srgb, var(--accent-4) 34%, transparent);
+  --color-amber-300: color-mix(in oklab, var(--accent-4) 55%, white);
+  --color-amber-400: color-mix(in oklab, var(--accent-4) 82%, white);
+  --color-amber-500: var(--accent-4);
+  --color-amber-600: color-mix(in oklab, var(--accent-4) 90%, black);
+  --color-amber-700: color-mix(in oklab, var(--accent-4) 62%, white);
+  --color-amber-800: color-mix(in oklab, var(--accent-4) 55%, white);
+  --color-amber-900: color-mix(in oklab, var(--accent-4) 45%, white);
+  --color-amber-950: color-mix(in oklab, var(--accent-4) 40%, black);
+  --color-orange-50: color-mix(in srgb, var(--accent-4) 14%, transparent);
+  --color-orange-100: color-mix(in srgb, var(--accent-4) 22%, transparent);
+  --color-orange-200: color-mix(in srgb, var(--accent-4) 34%, transparent);
+  --color-orange-300: color-mix(in oklab, var(--accent-4) 55%, white);
+  --color-orange-400: color-mix(in oklab, var(--accent-4) 82%, white);
+  --color-orange-500: var(--accent-4);
+  --color-orange-600: color-mix(in oklab, var(--accent-4) 90%, black);
+  --color-orange-700: color-mix(in oklab, var(--accent-4) 62%, white);
+  --color-orange-800: color-mix(in oklab, var(--accent-4) 55%, white);
+  --color-orange-900: color-mix(in oklab, var(--accent-4) 45%, white);
+  --color-orange-950: color-mix(in oklab, var(--accent-4) 40%, black);
+  --color-yellow-50: color-mix(in srgb, var(--accent-4) 14%, transparent);
+  --color-yellow-100: color-mix(in srgb, var(--accent-4) 22%, transparent);
+  --color-yellow-200: color-mix(in srgb, var(--accent-4) 34%, transparent);
+  --color-yellow-300: color-mix(in oklab, var(--accent-4) 55%, white);
+  --color-yellow-400: color-mix(in oklab, var(--accent-4) 82%, white);
+  --color-yellow-500: var(--accent-4);
+  --color-yellow-600: color-mix(in oklab, var(--accent-4) 90%, black);
+  --color-yellow-700: color-mix(in oklab, var(--accent-4) 62%, white);
+  --color-yellow-800: color-mix(in oklab, var(--accent-4) 55%, white);
+  --color-yellow-900: color-mix(in oklab, var(--accent-4) 45%, white);
+  --color-yellow-950: color-mix(in oklab, var(--accent-4) 40%, black);
+  --color-emerald-50: color-mix(in srgb, var(--pos) 14%, transparent);
+  --color-emerald-100: color-mix(in srgb, var(--pos) 22%, transparent);
+  --color-emerald-200: color-mix(in srgb, var(--pos) 34%, transparent);
+  --color-emerald-300: color-mix(in oklab, var(--pos) 55%, white);
+  --color-emerald-400: color-mix(in oklab, var(--pos) 82%, white);
+  --color-emerald-500: var(--pos);
+  --color-emerald-600: color-mix(in oklab, var(--pos) 90%, black);
+  --color-emerald-700: color-mix(in oklab, var(--pos) 62%, white);
+  --color-emerald-800: color-mix(in oklab, var(--pos) 55%, white);
+  --color-emerald-900: color-mix(in oklab, var(--pos) 45%, white);
+  --color-emerald-950: color-mix(in oklab, var(--pos) 40%, black);
+  --color-green-50: color-mix(in srgb, var(--pos) 14%, transparent);
+  --color-green-100: color-mix(in srgb, var(--pos) 22%, transparent);
+  --color-green-200: color-mix(in srgb, var(--pos) 34%, transparent);
+  --color-green-300: color-mix(in oklab, var(--pos) 55%, white);
+  --color-green-400: color-mix(in oklab, var(--pos) 82%, white);
+  --color-green-500: var(--pos);
+  --color-green-600: color-mix(in oklab, var(--pos) 90%, black);
+  --color-green-700: color-mix(in oklab, var(--pos) 62%, white);
+  --color-green-800: color-mix(in oklab, var(--pos) 55%, white);
+  --color-green-900: color-mix(in oklab, var(--pos) 45%, white);
+  --color-green-950: color-mix(in oklab, var(--pos) 40%, black);
+  --color-red-50: color-mix(in srgb, var(--neg) 14%, transparent);
+  --color-red-100: color-mix(in srgb, var(--neg) 22%, transparent);
+  --color-red-200: color-mix(in srgb, var(--neg) 34%, transparent);
+  --color-red-300: color-mix(in oklab, var(--neg) 55%, white);
+  --color-red-400: color-mix(in oklab, var(--neg) 82%, white);
+  --color-red-500: var(--neg);
+  --color-red-600: color-mix(in oklab, var(--neg) 90%, black);
+  --color-red-700: color-mix(in oklab, var(--neg) 62%, white);
+  --color-red-800: color-mix(in oklab, var(--neg) 55%, white);
+  --color-red-900: color-mix(in oklab, var(--neg) 45%, white);
+  --color-red-950: color-mix(in oklab, var(--neg) 40%, black);
+  --glass-bg: linear-gradient(160deg, rgba(255, 255, 255, .10), rgba(255, 255, 255, .02));
+  --glass-border: rgba(255, 255, 255, .09);
+  --glass-blur: blur(24px) saturate(140%);
+  --surface: rgba(16, 19, 40, .92);
+}
+
+/* Phones and slow devices: lighter blur. */
+@media (max-width: 768px) { :root { --glass-blur: blur(12px) saturate(130%) } }
+.low-power { --glass-blur: blur(8px) saturate(120%) }
+
 @layer base {
-  html { -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; }
-  body { @apply bg-slate-50 text-slate-800; }
+  html { -webkit-font-smoothing: antialiased; font-feature-settings: "cv11", "ss01"; background: var(--bg) }
+  body { @apply min-h-screen text-slate-700; background: var(--bg) }
   button:not(:disabled), [role="button"] { cursor: pointer; }
-  :focus-visible { @apply outline-2 outline-offset-2 outline-blue-500; }
-  ::selection { @apply bg-blue-100 text-blue-900; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); color: white }
+  select option { background: #0E1226; color: #E7EAF5 }
+  input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(.85) }
 }
 
 @utility btn {
   @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold
-    transition-[background-color,color,box-shadow,transform] duration-150 active:scale-[.97]
+    transition-[background-color,color,box-shadow,transform,border-color] duration-150 active:scale-[.97]
     disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100;
 }
 
 @layer components {
   .input {
-    @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800
-      placeholder:text-slate-400 transition focus:border-transparent focus:outline-none focus:ring-2 focus:ring-blue-500
-      disabled:bg-slate-100;
+    @apply w-full rounded-xl px-3 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 transition focus:outline-none;
+    background: rgba(255, 255, 255, .05);
+    border: 1px solid rgba(255, 255, 255, .11);
   }
-  .label { @apply mb-1 block text-sm font-medium text-slate-700; }
+  .input:hover { border-color: rgba(255, 255, 255, .18) }
+  .input:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent) }
+  .input:disabled { opacity: .6 }
+  .label { @apply mb-1 block text-sm font-medium text-slate-600; }
   .btn-primary {
-    @apply btn bg-gradient-to-b from-blue-500 to-blue-600 text-white shadow-sm shadow-blue-600/25 ring-1 ring-blue-700/20 ring-inset
-      hover:from-blue-600 hover:to-blue-700 hover:shadow-md hover:shadow-blue-600/25;
+    @apply btn text-white;
+    background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 92%, white), color-mix(in oklab, var(--accent) 85%, black));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 8px 24px -8px color-mix(in srgb, var(--accent) 70%, transparent);
   }
-  .btn-secondary { @apply btn border border-slate-200 bg-white text-slate-700 shadow-sm hover:border-slate-300 hover:bg-slate-50; }
-  .btn-danger { @apply btn bg-red-600 text-white shadow-sm hover:bg-red-700; }
-  .btn-ghost { @apply btn px-2.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800; }
-  .card { @apply rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04),0_1px_3px_rgba(15,23,42,.03)]; }
-  /* Cards you can click lift a little. */
-  .card-hover { @apply transition duration-200 ease-out hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-lg hover:shadow-slate-200/60; }
+  .btn-primary:hover { filter: brightness(1.08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 10px 30px -8px color-mix(in srgb, var(--accent) 85%, transparent) }
+  .btn-secondary { @apply btn text-slate-800; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .10) }
+  .btn-secondary:hover { background: rgba(255, 255, 255, .10); border-color: rgba(255, 255, 255, .18) }
+  .btn-danger { @apply btn text-white; background: linear-gradient(180deg, #ff6d88, #e5435f) }
+  .btn-ghost { @apply btn px-2.5 text-slate-500 hover:bg-white/[.07] hover:text-slate-900; }
+
+  /* The glass panel. */
+  .glass {
+    position: relative;
+    border-radius: 18px;
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 24px 48px -24px rgba(0, 0, 0, .65), 0 2px 6px rgba(0, 0, 0, .25);
+  }
+  /* Brighter highlight along the top edge. */
+  .glass::before {
+    content: ""; position: absolute; inset: 0 16px auto; height: 1px; border-radius: 1px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .35), transparent);
+  }
+  .glass-hover { transition: transform .25s var(--ease-out-expo), border-color .25s, box-shadow .25s }
+  .glass-hover:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, .16) }
+
+  /* Existing cards become glass; inside a panel they become a subtle inset row (cheaper: no extra blur). */
+  .card {
+    border-radius: 16px;
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-border);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+  }
+  .glass .card { background: rgba(255, 255, 255, .035); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none }
+  .card-hover { transition: transform .25s var(--ease-out-expo), border-color .25s, background-color .25s }
+  .card-hover:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, .16) }
 }
 
-/* ── Motion ─────────────────────────────────────────────────────────────────── */
+/* ── Light-theme leftovers re-skinned for dark glass (unlayered: wins over utilities) ── */
+.bg-white, .bg-white\/90, .bg-white\/80, .bg-white\/95 {
+  background-color: var(--surface) !important;
+  backdrop-filter: blur(20px) saturate(140%);
+}
+.bg-slate-900, .bg-slate-900\/95, .bg-slate-800 { background-color: color-mix(in oklab, var(--accent) 22%, #10132A) !important }
+.bg-slate-950\/40, .bg-slate-950\/50, .bg-slate-900\/50 { background-color: rgba(3, 5, 14, .6) !important }
+.ring-white { --tw-ring-color: #0B0E22 !important }
+.text-slate-900, .text-slate-800 { color: var(--color-slate-900) }
+
+/* ── Background glows ─────────────────────────────────────────────────────── */
+.glow-layer { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none }
+.glow { position: absolute; width: 60vmax; height: 60vmax; border-radius: 9999px; filter: blur(110px); opacity: .55; will-change: transform }
+.glow > span { position: absolute; inset: 0; border-radius: inherit; animation: drift 26s ease-in-out infinite alternate }
+.glow:nth-child(2) > span { animation-duration: 32s; animation-delay: -8s }
+.glow:nth-child(3) > span { animation-duration: 38s; animation-delay: -15s }
+@keyframes drift {
+  0% { transform: translate(0, 0) scale(1) }
+  50% { transform: translate(6vmax, 4vmax) scale(1.08) }
+  100% { transform: translate(-4vmax, 6vmax) scale(.95) }
+}
+.low-power .glow { filter: blur(70px); opacity: .45 }
+
+/* ── Motion helpers ───────────────────────────────────────────────────────── */
 @keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
 @keyframes pop-in { from { opacity: 0; transform: translateY(10px) scale(.97) } to { opacity: 1; transform: none } }
-@keyframes rise { from { opacity: 0; transform: translateY(12px) } to { opacity: 1; transform: none } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
 @keyframes slide-in-right { from { opacity: 0; transform: translateX(110%) } to { opacity: 1; transform: none } }
 @keyframes slide-in-left { from { transform: translateX(-100%) } to { transform: none } }
 @keyframes ping-slow { 75%, 100% { transform: scale(2.2); opacity: 0 } }
@@ -53,6 +346,8 @@
 @keyframes grow-x { from { transform: scaleX(0) } to { transform: scaleX(1) } }
 @keyframes toast-timer { from { transform: scaleX(1) } to { transform: scaleX(0) } }
 @keyframes bounce-in { 0% { transform: scale(.3); opacity: 0 } 60% { transform: scale(1.15); opacity: 1 } 100% { transform: scale(1) } }
+@keyframes wiggle { 0%, 100% { transform: rotate(0) } 20% { transform: rotate(14deg) } 40% { transform: rotate(-10deg) } 60% { transform: rotate(6deg) } 80% { transform: rotate(-3deg) } }
+@keyframes pulse-dot { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--pos) 60%, transparent) } 50% { box-shadow: 0 0 0 5px transparent } }
 
 .animate-fade-in { animation: fade-in .2s ease-out both }
 .animate-pop-in { animation: pop-in .32s var(--ease-spring) both }
@@ -61,27 +356,27 @@
 .animate-slide-in-left { animation: slide-in-left .35s var(--ease-out-expo) both }
 .animate-ping-slow { animation: ping-slow 2s cubic-bezier(0, 0, .2, 1) infinite }
 .animate-bounce-in { animation: bounce-in .4s var(--ease-spring) both }
+.live-dot { animation: pulse-dot 2s infinite }
 .grow-y { transform-origin: bottom; animation: grow-y .7s var(--ease-out-expo) both }
 .grow-x { transform-origin: left; animation: grow-x .8s var(--ease-out-expo) both }
 
-/* Children of .stagger rise one after another. */
 .stagger > * { animation: rise .5s var(--ease-out-expo) both }
 .stagger > *:nth-child(2) { animation-delay: 40ms } .stagger > *:nth-child(3) { animation-delay: 80ms }
 .stagger > *:nth-child(4) { animation-delay: 120ms } .stagger > *:nth-child(5) { animation-delay: 160ms }
 .stagger > *:nth-child(6) { animation-delay: 200ms } .stagger > *:nth-child(7) { animation-delay: 240ms }
 .stagger > *:nth-child(8) { animation-delay: 280ms } .stagger > *:nth-child(n+9) { animation-delay: 320ms }
 
-/* Loading placeholders shaped like the content. */
-.skeleton { position: relative; overflow: hidden; border-radius: .5rem; background: rgb(226 232 240 / .7) }
+.skeleton { position: relative; overflow: hidden; border-radius: .5rem; background: rgba(255, 255, 255, .06) }
 .skeleton::after {
   content: ""; position: absolute; inset: 0; transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / .65), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .08), transparent);
   animation: shimmer 1.4s infinite;
 }
 
-.scrollbar-thin { scrollbar-width: thin; scrollbar-color: rgb(203 213 225) transparent }
+.scrollbar-thin { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .15) transparent }
+.tabular { font-variant-numeric: tabular-nums }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important }
+  .glow > span { animation: none }
 }
-@keyframes wiggle { 0%, 100% { transform: rotate(0) } 20% { transform: rotate(14deg) } 40% { transform: rotate(-10deg) } 60% { transform: rotate(6deg) } 80% { transform: rotate(-3deg) } }

@@ -50,11 +50,14 @@ export default function ChatTab({ team, myId }: { team: Employee[]; myId?: strin
   const selected = channels.find((c) => c.id === selectedId)
 
   // On a wide screen, open the first channel by default.
+  // Only while Messages is the current page: during a page transition this view is still on screen
+  // fading out, and must not pull the address back to the chat.
+  const onChatPage = params.get('tab') === 'chat'
   useEffect(() => {
-    if (!selectedId && channels.length && window.matchMedia('(min-width: 768px)').matches) {
+    if (onChatPage && !selectedId && channels.length && window.matchMedia('(min-width: 768px)').matches) {
       select((channels.find((c) => c.type === 'GENERAL') ?? channels[0]).id)
     }
-  }, [channels, selectedId, select])
+  }, [channels, selectedId, select, onChatPage])
 
   const refreshChannels = () => qc.invalidateQueries({ queryKey: CHANNELS_KEY })
 
@@ -75,8 +78,8 @@ export default function ChatTab({ team, myId }: { team: Employee[]; myId?: strin
   const shown = channels.filter((c) => !filter || c.name.toLowerCase().includes(filter.toLowerCase()))
 
   return (
-    <div className="card flex h-[calc(100vh-150px)] min-h-[520px] overflow-hidden">
-      <aside className={`w-full shrink-0 flex-col border-r border-slate-200 bg-slate-50/50 md:flex md:w-72 ${selected ? 'hidden' : 'flex'}`}>
+    <div className="flex h-full overflow-hidden rounded-[18px]">
+      <aside className={`w-full shrink-0 flex-col border-r border-white/[.06] bg-white/[.02] md:flex md:w-72 ${selected ? 'hidden' : 'flex'}`}>
         <div className="space-y-2 border-b border-slate-100 p-3">
           <div className="relative flex items-center justify-between">
             <h2 className="px-1 font-semibold text-slate-900">Messages</h2>
@@ -108,7 +111,7 @@ export default function ChatTab({ team, myId }: { team: Employee[]; myId?: strin
                   <button
                     key={c.id}
                     onClick={() => select(c.id)}
-                    className={`relative mx-2 flex w-[calc(100%-1rem)] items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors ${c.id === selectedId ? 'bg-white shadow-sm ring-1 ring-slate-200' : 'hover:bg-white/70'}`}
+                    className={`relative mx-2 flex w-[calc(100%-1rem)] items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors ${c.id === selectedId ? 'bg-white/[.08] ring-1 ring-white/10' : 'hover:bg-white/[.04]'}`}
                   >
                     <ChannelIcon channel={c} />
                     <span className="min-w-0 flex-1">
@@ -171,7 +174,7 @@ function ChannelIcon({ channel, size = 'sm' }: { channel: Channel; size?: 'sm' |
 
 function ChatSkeleton() {
   return (
-    <div className="card flex h-[calc(100vh-150px)] min-h-[520px] overflow-hidden">
+    <div className="flex h-full overflow-hidden rounded-[18px]">
       <div className="hidden w-72 space-y-3 border-r border-slate-200 p-4 md:block">
         {Array.from({ length: 6 }, (_, i) => <div key={i} className="flex items-center gap-3"><Skeleton className="h-7 w-7" /><Skeleton className="h-3 flex-1" /></div>)}
       </div>
@@ -384,7 +387,7 @@ function Conversation({ channel, myId, team, onBack, onLeft }: { channel: Channe
         )}
       </header>
 
-      <div ref={listRef} onScroll={onScroll} className="scrollbar-thin flex-1 overflow-y-auto bg-[radial-gradient(circle_at_1px_1px,rgb(226_232_240)_1px,transparent_0)] [background-size:22px_22px] px-3 py-4 sm:px-5">
+      <div ref={listRef} onScroll={onScroll} className="scrollbar-thin flex-1 overflow-y-auto bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,.05)_1px,transparent_0)] [background-size:22px_22px] px-3 py-4 sm:px-5">
         {loading ? (
           <div className="space-y-4">{Array.from({ length: 4 }, (_, i) => <div key={i} className={`flex ${i % 2 ? 'justify-end' : ''}`}><Skeleton className={`h-10 rounded-2xl ${i % 2 ? 'w-1/3' : 'w-1/2'}`} /></div>)}</div>
         ) : error ? (
@@ -425,7 +428,7 @@ function Conversation({ channel, myId, team, onBack, onLeft }: { channel: Channe
       </div>
 
       {channel.canPost ? (
-        <div className="relative border-t border-slate-100 bg-white p-3">
+        <div className="relative border-t border-white/[.06] p-3">
           {mention && mentionMatches.length > 0 && (
             <ul className="animate-pop-in absolute bottom-full left-3 z-20 mb-2 w-64 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-xl">
               {mentionMatches.map((e, i) => (
@@ -536,7 +539,7 @@ function MessageItem({
             <PollCard message={m} canClose={canClosePoll} onChange={onChange} />
           ) : (
             <div className={`relative rounded-2xl px-3.5 py-2 text-[14px] leading-relaxed break-words whitespace-pre-wrap shadow-sm ${
-              mine ? `bg-gradient-to-br from-blue-500 to-blue-600 text-white ${grouped ? 'rounded-tr-md' : 'rounded-br-md'}` : `bg-white text-slate-800 ring-1 ring-slate-200 ${grouped ? 'rounded-tl-md' : 'rounded-bl-md'}`
+              mine ? `bg-gradient-to-br from-blue-500 to-blue-600 text-white ${grouped ? 'rounded-tr-md' : 'rounded-br-md'}` : `bg-white/[.07] text-slate-800 ring-1 ring-white/[.06] ${grouped ? 'rounded-tl-md' : 'rounded-bl-md'}`
             }`}>
               <MessageBody text={m.body} usernames={usernames} mine={mine} />
               {(m.editedAt || m.pinned) && (

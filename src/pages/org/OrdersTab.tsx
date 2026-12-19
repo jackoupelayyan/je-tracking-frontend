@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, Download, ExternalLink, Package, Pencil, Plus, Send, Trash2, Truck, UserRoundX, TrendingUp } from 'lucide-react'
+import { Download, ExternalLink, Package, Pencil, Plus, Send, Trash2, Truck } from 'lucide-react'
 import {
-  addOrderUpdate, assignOrder, createOrder, deleteOrder, errorMessage, getMyOrders, getOrgStats, updateOrder,
+  addOrderUpdate, assignOrder, createOrder, deleteOrder, errorMessage, getMyOrders, updateOrder,
   type Employee, type Order, type OrderStatus, type Team,
 } from '../../api/client'
 import { useAuth } from '../../context/AuthContext'
@@ -11,9 +11,9 @@ import { useToast } from '../../components/Toast'
 import { ConfirmModal } from '../../components/Modal'
 import { AssigneeSelect, OrderFormModal, UpdateModal } from '../../components/OrderModals'
 import { FilterBar, OrderCard, matchesSearch, sortOrders, statusCounts, type SortKey } from '../../components/OrderList'
-import { CopyButton, EmptyState, ErrorBanner, SkeletonList, StatCard } from '../../components/ui'
+import { CopyButton, EmptyState, ErrorBanner, SkeletonList } from '../../components/ui'
 import { downloadOrdersCsv } from '../../lib/csv'
-import { isOverdue, trackingUrl } from '../../lib/format'
+import { trackingUrl } from '../../lib/format'
 import { canManageOrders } from '../../lib/roles'
 
 type Dialog = { kind: 'create' } | { kind: 'edit' | 'update' | 'delete'; order: Order } | null
@@ -23,20 +23,25 @@ export default function OrdersTab({ team, teams, myId }: { team: Employee[]; tea
   const manager = canManageOrders(role)
   const toast = useToast()
   const qc = useQueryClient()
-  const [params, setParams] = useSearchParams()
 
   const [dialog, setDialog] = useState<Dialog>(null)
-  const [search, setSearch] = useState('')
-  const [status, setStatus] = useState<OrderStatus | 'ALL'>('ALL')
+  const [params, setParams] = useSearchParams()
+  // Status and search live in the URL so stat panels and the sidebar search can set them.
+  const [search, setSearchState] = useState(params.get('q') ?? '')
+  const status = (params.get('status') as OrderStatus | null) ?? 'ALL'
+  const setStatus = (v: OrderStatus | 'ALL') => setParams((p) => { const n = new URLSearchParams(p); if (v === 'ALL') n.delete('status'); else n.set('status', v); return n }, { replace: true })
+  const setSearch = (v: string) => setSearchState(v)
+  const urlQ = params.get('q') ?? ''
+  const [lastUrlQ, setLastUrlQ] = useState(urlQ)
+  if (urlQ !== lastUrlQ) { setLastUrlQ(urlQ); setSearchState(urlQ) }
   const [sort, setSort] = useState<SortKey>('newest')
   // In the URL so the Team tab can link to "orders assigned to X".
   const assignee = params.get('assignee') ?? ''
-  const setAssignee = (v: string) => setParams((p) => { if (v) p.set('assignee', v); else p.delete('assignee'); return p }, { replace: true })
+  const setAssignee = (v: string) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set('assignee', v); else n.delete('assignee'); return n }, { replace: true })
   const teamFilter = params.get('team') ?? ''
-  const setTeamFilter = (v: string) => setParams((p) => { if (v) p.set('team', v); else p.delete('team'); return p }, { replace: true })
+  const setTeamFilter = (v: string) => setParams((p) => { const n = new URLSearchParams(p); if (v) n.set('team', v); else n.delete('team'); return n }, { replace: true })
 
   const ordersQ = useQuery({ queryKey: ['org', 'orders'], queryFn: () => getMyOrders(), refetchInterval: 60_000 })
-  const statsQ = useQuery({ queryKey: ['org', 'stats'], queryFn: getOrgStats, refetchInterval: 60_000 })
   const refresh = () => qc.invalidateQueries({ queryKey: ['org'] })
 
   const orders = useMemo(() => ordersQ.data ?? [], [ordersQ.data])
@@ -50,9 +55,6 @@ export default function OrdersTab({ team, teams, myId }: { team: Employee[]; tea
   )
   const counts = useMemo(() => statusCounts(searched), [searched])
 
-  const stats = statsQ.data
-  const inProgress = stats ? stats.byStatus.PENDING + stats.byStatus.IN_TRANSIT + stats.byStatus.OUT_FOR_DELIVERY : undefined
-  const lateCount = orders.filter((o) => isOverdue(o.estimatedDelivery, o.status)).length
 
   const del = useMutation({
     mutationFn: (o: Order) => deleteOrder(o.id),
@@ -67,18 +69,7 @@ export default function OrdersTab({ team, teams, myId }: { team: Employee[]; tea
   })
 
   return (
-    <>
-      <div className="stagger mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label={manager ? 'Total orders' : 'My orders'} value={stats?.total ?? '–'} icon={Package} hint={stats && `+${stats.createdLast7Days} this week`} onClick={() => setStatus('ALL')} active={status === 'ALL'} />
-        <StatCard label="In progress" value={inProgress ?? '–'} icon={Truck} accent="bg-violet-50 text-violet-600" hint={lateCount > 0 ? <span className="text-amber-600">{lateCount} running late</span> : 'Pending + on the way'} />
-        {manager ? (
-          <StatCard label="Unassigned" value={stats?.unassignedActive ?? '–'} icon={UserRoundX} accent="bg-amber-50 text-amber-600" hint="Active, no one assigned" onClick={() => setAssignee(assignee === 'unassigned' ? '' : 'unassigned')} active={assignee === 'unassigned'} />
-        ) : (
-          <StatCard label="Out for delivery" value={stats?.byStatus.OUT_FOR_DELIVERY ?? '–'} icon={TrendingUp} accent="bg-sky-50 text-sky-600" onClick={() => setStatus('OUT_FOR_DELIVERY')} active={status === 'OUT_FOR_DELIVERY'} />
-        )}
-        <StatCard label="Delivered" value={stats?.byStatus.DELIVERED ?? '–'} icon={CheckCircle2} accent="bg-emerald-50 text-emerald-600" hint={stats && `${stats.deliveredLast7Days} this week`} onClick={() => setStatus('DELIVERED')} active={status === 'DELIVERED'} />
-      </div>
-
+    <div className="p-4 sm:p-5">
       <FilterBar
         search={search} onSearch={setSearch}
         status={status} onStatus={setStatus}
@@ -206,7 +197,7 @@ export default function OrdersTab({ team, teams, myId }: { team: Employee[]; tea
         message={dialog?.kind === 'delete' && <>Order <b className="font-mono">{dialog.order.trackingNumber}</b> for {dialog.order.customerName} and its whole history will be removed. Its tracking link will stop working. This can't be undone.</>}
         onConfirm={() => dialog?.kind === 'delete' && del.mutate(dialog.order)}
       />
-    </>
+    </div>
   )
 }
 

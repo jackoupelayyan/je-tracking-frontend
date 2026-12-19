@@ -2,12 +2,12 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   BarChart3, Building2, Download, LayoutDashboard, Lock, Megaphone, MessagesSquare, Package, Pencil, Plus, RefreshCw,
-  Settings2, ShieldCheck, ShieldOff, Trash2, TrendingUp, Truck, Users, UsersRound, type LucideIcon,
+  Settings2, ShieldCheck, ShieldOff, Trash2, Truck, Users, UsersRound, type LucideIcon,
 } from 'lucide-react'
 import {
   addOrgUser, createOrg, deleteOrg, errorMessage, getAdminStats, getAllOrders, getOrgUsers, getOrgs, resetUserPassword, setUserActive, updateOrg,
   updateOrgSettings, ALL_FEATURES,
-  type AdminStats, type Employee, type Feature, type Organization, type OrderStatus,
+  type Employee, type Feature, type Organization, type OrderStatus,
 } from '../api/client'
 import ResetPasswordModal, { generatePassword } from '../components/ResetPasswordModal'
 import Avatar from '../components/Avatar'
@@ -15,10 +15,13 @@ import { ROLE_META } from '../lib/roles'
 import { timeAgo } from '../lib/format'
 import { useToast } from '../components/Toast'
 import AppShell, { type NavItem } from '../components/AppShell'
+import BentoStage, { type PanelSpec } from '../components/BentoStage'
+import { PanelHeader, ProgressRows, StatPanel } from '../components/glass/charts'
+import { STATUS_COLOR } from './org/overviewPanels'
 import { useSearchParams } from 'react-router-dom'
 import Modal, { ConfirmModal } from '../components/Modal'
 import { FilterBar, OrderCard, matchesSearch, sortOrders, statusCounts, type SortKey } from '../components/OrderList'
-import { CopyButton, EmptyState, ErrorBanner, SkeletonList, Spinner, StatCard } from '../components/ui'
+import { CopyButton, EmptyState, ErrorBanner, SkeletonList, Spinner } from '../components/ui'
 import { STATUS, STATUS_ORDER } from '../lib/status'
 import { downloadOrdersCsv } from '../lib/csv'
 
@@ -53,6 +56,60 @@ export default function AdminDashboard() {
     { id: 'orders', label: 'All orders', icon: Package, section: 'Platform' },
   ]
   const titles: Record<Tab, string> = { overview: 'Platform overview', orgs: 'Companies', orders: 'All orders' }
+  const orgs = orgsQ.data ?? []
+  const totalStatus = stats ? STATUS_ORDER.reduce((n, st) => n + stats.byStatus[st], 0) : 0
+  const panels: PanelSpec[] = tab === 'overview' ? [
+    { id: 'a-companies', span: { lg: 3 }, content: <StatPanel icon={Building2} label="Companies" value={stats?.totalOrganizations} color="var(--accent)" hint={suspended ? `${suspended} suspended` : 'All active'} onClick={() => setParams({ tab: 'orgs' })} /> },
+    { id: 'a-people', span: { lg: 3 }, content: <StatPanel icon={Users} label="Employees" value={stats?.totalUsers} color="var(--accent-2)" hint="Across all companies" /> },
+    { id: 'a-orders', span: { lg: 3 }, content: <StatPanel icon={Package} label="Total orders" value={stats?.totalOrders} color="var(--accent-3)" hint={stats && `${stats.createdLast7Days} created this week`} onClick={() => setParams({ tab: 'orders' })} /> },
+    { id: 'a-active', span: { lg: 3 }, content: <StatPanel icon={Truck} label="Active shipments" value={active} color="var(--accent-4)" hint={stats && `${stats.byStatus.DELIVERED} delivered in total`} /> },
+    {
+      id: 'a-status', span: { lg: 7, md: 2 }, content: (
+        <div className="p-5">
+          <PanelHeader title="Orders by status" subtitle={`${totalStatus} orders on the platform`} />
+          {!stats ? <SkeletonList count={2} /> : (
+            <ProgressRows rows={STATUS_ORDER.map((st) => ({ label: STATUS[st].label, value: stats.byStatus[st], color: STATUS_COLOR[st], display: `${totalStatus ? Math.round((stats.byStatus[st] / totalStatus) * 100) : 0}% · ${stats.byStatus[st]}` }))} />
+          )}
+        </div>
+      ),
+    },
+    {
+      id: 'a-biggest', span: { lg: 5, md: 2 }, content: (
+        <div className="p-5">
+          <PanelHeader title="Biggest companies" subtitle="By number of orders"
+            right={<button className="text-xs font-semibold text-blue-300 hover:text-blue-200" onClick={() => setParams({ tab: 'orgs' })}>Manage</button>} />
+          <ul className="divide-y divide-white/[.05]">
+            {[...orgs].sort((x, y) => y.orderCount - x.orderCount).slice(0, 5).map((o) => (
+              <li key={o.id} className="flex items-center gap-3 py-2.5 text-sm">
+                <Avatar name={o.name} size="sm" muted={!o.active} />
+                <span className="min-w-0 flex-1 truncate font-medium text-slate-800">{o.name}</span>
+                {!o.active && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700">Suspended</span>}
+                <span className="text-xs text-slate-400 tabular">{o.employeeCount} people · {o.orderCount} orders</span>
+              </li>
+            ))}
+            {!orgs.length && <li className="py-8 text-center text-sm text-slate-400">No companies yet.</li>}
+          </ul>
+        </div>
+      ),
+    },
+  ] : tab === 'orgs' ? [
+    {
+      id: 'a-orgs', span: { lg: 12, md: 2 }, hover: false, content: (
+        <div className="p-4 sm:p-5">
+          <OrgsTab
+            orgs={orgsQ.data} loading={orgsQ.isLoading} error={orgsQ.error}
+            onCreate={() => setDialog({ kind: 'create' })}
+            onEdit={(org) => setDialog({ kind: 'edit', org })}
+            onPeople={(org) => setDialog({ kind: 'people', org })}
+            onSettings={(org) => setDialog({ kind: 'settings', org })}
+            onDelete={(org) => setDialog({ kind: 'delete', org })}
+          />
+        </div>
+      ),
+    },
+  ] : [
+    { id: 'a-all-orders', span: { lg: 12, md: 2 }, hover: false, content: <div className="p-4 sm:p-5"><OrdersTab orgs={orgs} query={ordersQ} /></div> },
+  ]
 
   return (
     <AppShell
@@ -61,55 +118,15 @@ export default function AdminDashboard() {
       onNavigate={(t) => setParams(t === 'overview' ? {} : { tab: t })}
       workspace="Super Admin"
       title={titles[tab]}
+      subtitle={tab === 'overview' ? new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }) : tab === 'orgs' ? `${orgs.length} companies${suspended ? ` · ${suspended} suspended` : ''}` : `${ordersQ.data?.length ?? 0} orders across all companies`}
       notifications={false}
       actions={
-        <button onClick={refresh} className="btn-ghost p-2" title="Refresh" aria-label="Refresh">
+        <button onClick={refresh} className="glass hidden h-10 w-10 items-center justify-center text-slate-500 hover:text-slate-900 sm:flex" title="Refresh" aria-label="Refresh">
           <RefreshCw className={`h-[18px] w-[18px] ${ordersQ.isFetching || orgsQ.isFetching ? 'animate-spin' : ''}`} />
         </button>
       }
     >
-      {tab === 'overview' && (
-        <div className="space-y-6">
-          <div className="stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <StatCard label="Companies" value={stats?.totalOrganizations ?? '–'} icon={Building2} hint={stats && `${stats.totalUsers} employees`} onClick={() => setParams({ tab: 'orgs' })} />
-            <StatCard label="Total orders" value={stats?.totalOrders ?? '–'} icon={Package} accent="bg-slate-100 text-slate-600" hint={stats && `+${stats.createdLast7Days} this week`} onClick={() => setParams({ tab: 'orders' })} />
-            <StatCard label="Active shipments" value={active ?? '–'} icon={Truck} accent="bg-violet-50 text-violet-600" />
-            <StatCard label="Delivered" value={stats?.byStatus.DELIVERED ?? '–'} icon={TrendingUp} accent="bg-emerald-50 text-emerald-600" />
-          </div>
-          {stats && stats.totalOrders > 0 && <StatusBreakdown stats={stats} />}
-          <div className="card p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="font-semibold text-slate-900">Biggest companies</h3>
-              <button className="text-xs font-medium text-blue-600 hover:text-blue-800" onClick={() => setParams({ tab: 'orgs' })}>Manage companies</button>
-            </div>
-            <ul className="stagger divide-y divide-slate-100">
-              {[...(orgsQ.data ?? [])].sort((a, b) => b.orderCount - a.orderCount).slice(0, 5).map((o) => (
-                <li key={o.id} className="flex items-center gap-3 py-2.5 text-sm">
-                  <Avatar name={o.name} size="sm" muted={!o.active} />
-                  <span className="flex-1 font-medium">{o.name}</span>
-                  {!o.active && <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700">Suspended</span>}
-                  <span className="text-xs text-slate-500">{o.employeeCount} people · {o.orderCount} orders</span>
-                </li>
-              ))}
-              {!orgsQ.data?.length && <li className="py-6 text-center text-sm text-slate-400">No companies yet.</li>}
-            </ul>
-          </div>
-        </div>
-      )}
-
-      {tab === 'orgs' && (
-        <OrgsTab
-          orgs={orgsQ.data}
-          loading={orgsQ.isLoading}
-          error={orgsQ.error}
-          onCreate={() => setDialog({ kind: 'create' })}
-          onEdit={(org) => setDialog({ kind: 'edit', org })}
-          onPeople={(org) => setDialog({ kind: 'people', org })}
-          onSettings={(org) => setDialog({ kind: 'settings', org })}
-          onDelete={(org) => setDialog({ kind: 'delete', org })}
-        />
-      )}
-      {tab === 'orders' && <OrdersTab orgs={orgsQ.data ?? []} query={ordersQ} />}
+      <BentoStage pageKey={tab} panels={panels} />
 
       {(dialog?.kind === 'create' || dialog?.kind === 'edit') && (
         <OrgFormModal org={dialog.kind === 'edit' ? dialog.org : undefined} onClose={() => setDialog(null)} onSaved={(msg) => { toast(msg); refresh() }} />
@@ -230,26 +247,6 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
     >
       <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ease-[cubic-bezier(.2,.9,.3,1.2)] ${checked ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
     </button>
-  )
-}
-
-function StatusBreakdown({ stats }: { stats: AdminStats }) {
-  return (
-    <div className="card mb-6 p-4">
-      <p className="mb-3 text-xs font-semibold tracking-wide text-slate-500 uppercase">Orders by status</p>
-      <div className="flex h-3 overflow-hidden rounded-full bg-slate-100">
-        {STATUS_ORDER.map((s) => stats.byStatus[s] > 0 && (
-          <div key={s} className={STATUS[s].dot} style={{ width: `${(stats.byStatus[s] / stats.totalOrders) * 100}%` }} title={`${STATUS[s].label}: ${stats.byStatus[s]}`} />
-        ))}
-      </div>
-      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">
-        {STATUS_ORDER.map((s) => (
-          <span key={s} className="flex items-center gap-1.5">
-            <span className={`h-2 w-2 rounded-full ${STATUS[s].dot}`} /> {STATUS[s].label} <b className="tabular-nums">{stats.byStatus[s]}</b>
-          </span>
-        ))}
-      </div>
-    </div>
   )
 }
 
