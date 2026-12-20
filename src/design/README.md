@@ -71,6 +71,7 @@ rather than inventing them.
 | `GlowBackground` | The three drifting glows; `spot` picks where they move. |
 | `NotificationBell`, `Logo`, `JEMonogram` | Shared pieces of the frame. |
 | `IntroSplash`, `BRAND` | Brand intro played on entering the app (after sign-in, or a new tab). `AppShell` already shows it; change the name or tagline in `BRAND`. `resetIntro()` makes it play again next time. |
+| `RunawayButton` | The playful login button: runs from the mouse until the form is valid, tethered to its home. Give it `validCount` (0–2), `phase`, `tamed`, `shakeKey`, `onDodgeLimit`, `onBlocked`. Keyboard, autofill, phones, reduced motion and a 3-dodge limit are handled (see `pages/LoginPage.tsx`). |
 | `gsap`, `Flip`, `prefersReducedMotion` | GSAP with Flip registered, for custom animation. |
 | `ThemeProvider`, `useTheme`, `THEMES` | Theme state (already provided by `App.tsx`). |
 

@@ -35,6 +35,8 @@ export { default as GlowBackground } from '../components/GlowBackground'
 export { default as NotificationBell } from '../components/NotificationBell'
 export { default as Logo, JEMonogram } from '../components/Logo'
 export { default as IntroSplash, BRAND, shouldPlayIntro, resetIntro } from '../components/IntroSplash'
+export { default as RunawayButton } from '../components/RunawayButton'
+export type { RunawayButtonProps, RunawayPhase } from '../components/RunawayButton'
 export { gsap, Flip, prefersReducedMotion } from '../lib/motion'
 
 // Themes

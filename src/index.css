@@ -382,3 +382,14 @@
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important }
   .glow > span { animation: none }
 }
+
+/* ── Login (runaway button page) ─────────────────────────────────────────── */
+/* Browser autofill doesn't always fire input events; this lets the page notice it. */
+@keyframes je-autofill { from { opacity: 1 } to { opacity: 1 } }
+.je-mint-input:-webkit-autofill { animation: je-autofill 1ms; -webkit-text-fill-color: #E6F2EF; transition: background-color 9999s; caret-color: #E6F2EF }
+@keyframes je-pop { 0% { transform: scale(.3); opacity: 0 } 65% { transform: scale(1.18); opacity: 1 } 100% { transform: scale(1) } }
+.je-pop { animation: je-pop .32s cubic-bezier(.2, 1.3, .4, 1) both }
+@keyframes je-hint-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes je-hint-out { from { opacity: 1 } to { opacity: 0 } }
+.je-fade-in { animation: je-hint-in .2s ease-out both }
+.je-fade-out { animation: je-hint-out .2s ease-out both }
