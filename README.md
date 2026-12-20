@@ -89,6 +89,19 @@ To serve `dist/` from another host, either proxy `/api` to the backend or build 
 
 ---
 
+## 🎨 JE Tracking Design (component library)
+
+All reusable components are exported from **`src/design`**:
+
+```tsx
+import { Button, Field, Input, GlassPanel, StatPanel, AreaChart, BentoStage, useToast } from './design'
+```
+
+- **Live gallery:** `npm run dev`, then open <http://localhost:5173/design> (development only).
+- **Guide:** [`src/design/README.md`](src/design/README.md) — every component, when to use it, and copy-paste examples.
+
+---
+
 ## 🔗 Route Map
 
 | Path | Purpose |
@@ -98,6 +111,7 @@ To serve `dist/` from another host, either proxy `/api` to the backend or build 
 | `/login` | Unified staff login (redirects by role) |
 | `/org` | Company dashboard (`?tab=orders\|team\|chat\|activity\|company`) |
 | `/admin` | Super Admin platform control panel |
+| `/design` | Component gallery (development only) |
 
 ---
 
