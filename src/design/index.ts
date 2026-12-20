@@ -34,6 +34,7 @@ export type { PanelSpec, Span } from '../components/BentoStage'
 export { default as GlowBackground } from '../components/GlowBackground'
 export { default as NotificationBell } from '../components/NotificationBell'
 export { default as Logo, JEMonogram } from '../components/Logo'
+export { default as IntroSplash, BRAND, shouldPlayIntro, resetIntro } from '../components/IntroSplash'
 export { gsap, Flip, prefersReducedMotion } from '../lib/motion'
 
 // Themes

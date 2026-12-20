@@ -10,6 +10,7 @@ import ChangePasswordModal from './ChangePasswordModal'
 import ProfileModal from './ProfileModal'
 import NotificationBell from './NotificationBell'
 import GlowBackground from './GlowBackground'
+import IntroSplash, { shouldPlayIntro } from './IntroSplash'
 import { ROLE_META } from '../lib/roles'
 
 export interface NavItem<T extends string> {
@@ -45,6 +46,9 @@ export default function AppShell<T extends string>({
   notifications?: boolean
 }) {
   const [drawer, setDrawer] = useState(false)
+  // Brand intro on entering the app; the page mounts as the intro exits, so it rises in behind the logo.
+  const [intro, setIntro] = useState(shouldPlayIntro)
+  const [contentReady, setContentReady] = useState(() => !intro)
   const drawerRef = useRef<HTMLDivElement>(null)
   const backdropRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLDivElement>(null)
@@ -115,8 +119,9 @@ export default function AppShell<T extends string>({
           </div>
         </header>
 
-        <main className="px-4 pt-4 pb-10 sm:px-6 lg:pr-6 lg:pl-0">{children}</main>
+        <main className="px-4 pt-4 pb-10 sm:px-6 lg:pr-6 lg:pl-0">{contentReady && children}</main>
       </div>
+      {intro && <IntroSplash onReveal={() => setContentReady(true)} onDone={() => setIntro(false)} />}
     </div>
   )
 }
@@ -160,7 +165,7 @@ function Sidebar<T extends string>({ nav, active, onNavigate, workspace, onSearc
   return (
     <div className="glass flex h-full flex-col !rounded-[22px] p-3">
       <div className="flex items-center gap-2.5 px-2 pt-1.5 pb-4">
-        <JEMonogram sizePx={34} />
+        <span data-logo-target className="inline-flex"><JEMonogram sizePx={34} /></span>
         <div className="min-w-0 flex-1 leading-tight">
           <p className="flex items-center gap-1.5 text-[15px] font-bold tracking-tight text-slate-900">
             JE Track

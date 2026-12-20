@@ -70,6 +70,7 @@ rather than inventing them.
 | `BentoStage` | A page as a grid of glass panels that **stay mounted** across pages and glide with GSAP Flip when `pageKey` changes. See below. |
 | `GlowBackground` | The three drifting glows; `spot` picks where they move. |
 | `NotificationBell`, `Logo`, `JEMonogram` | Shared pieces of the frame. |
+| `IntroSplash`, `BRAND` | Brand intro played on entering the app (after sign-in, or a new tab). `AppShell` already shows it; change the name or tagline in `BRAND`. `resetIntro()` makes it play again next time. |
 | `gsap`, `Flip`, `prefersReducedMotion` | GSAP with Flip registered, for custom animation. |
 | `ThemeProvider`, `useTheme`, `THEMES` | Theme state (already provided by `App.tsx`). |
 
