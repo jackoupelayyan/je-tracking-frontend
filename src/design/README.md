@@ -66,7 +66,7 @@ rather than inventing them.
 
 | Component | Use it for |
 |---|---|
-| `AppShell` | The whole app frame: floating glass sidebar (drawer on phones), top bar, glow background. Give it `nav`, `active`, `onNavigate`, `title`, `subtitle`, optional `range`/`onRange`, `onSearch`, `actions`. |
+| `AppShell` | The whole app frame: floating glass sidebar (drawer on phones; on desktop it can be full, shrunk to an icon rail, or hidden — buttons at the top of the sidebar, Ctrl/⌘+B, remembered per browser), top bar, glow background. Give it `nav`, `active`, `onNavigate`, `title`, `subtitle`, optional `range`/`onRange`, `onSearch`, `actions`. |
 | `BentoStage` | A page as a grid of glass panels that **stay mounted** across pages and glide with GSAP Flip when `pageKey` changes. See below. |
 | `GlowBackground` | The three drifting glows; `spot` picks where they move. |
 | `NotificationBell`, `Logo`, `JEMonogram` | Shared pieces of the frame. |

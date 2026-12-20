@@ -78,7 +78,9 @@ export default function IntroSplash({ onReveal, onDone }: {
       t.add(() => {
         reveal()
         const badge = q('[data-badge-wrap]')[0] as HTMLElement
-        const target = [...document.querySelectorAll<HTMLElement>('[data-logo-target]')].find((n) => n.offsetParent !== null)
+        // Only a logo actually on screen (not the hidden sidebar or the closed phone menu).
+        const target = [...document.querySelectorAll<HTMLElement>('[data-logo-target]')]
+          .find((n) => n.offsetParent !== null && !n.closest('[inert]') && n.getBoundingClientRect().right > 0)
         const exit = gsap.timeline({ defaults: { ease: 'power3.inOut' }, onComplete: () => cb.current.onDone() })
         exitTl = exit
         exit.to(q('[data-letter]'), { opacity: 0, y: -14, filter: 'blur(6px)', duration: 0.35, stagger: 0.02, ease: 'power2.in' }, 0)

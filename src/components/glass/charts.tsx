@@ -167,7 +167,8 @@ export function AreaChart({ labels, series, height = 230, format = (n: number) =
         {labels.map((l, i) => (i % every === 0 || i === n - 1) && (
           <text key={i} x={x(i)} y={height - 4} textAnchor="middle" className="fill-slate-400 text-[10px]">{l}</text>
         ))}
-        {series.map((s, k) => <DrawnArea key={`${k}-${paths[k]}`} d={paths[k]} color={s.color} gradient={`url(#ag${id}${k})`} bottom={y(0)} left={x(0)} right={x(n - 1)} />)}
+        {/* Keyed by the data, not the path: resizing reshapes the line without replaying the draw-in. */}
+        {series.map((s, k) => <DrawnArea key={`${k}-${s.name}-${s.values.join(',')}`} d={paths[k]} color={s.color} gradient={`url(#ag${id}${k})`} bottom={y(0)} left={x(0)} right={x(n - 1)} />)}
         {peak > 0 && series[0].values[peak] > 0 && hover == null && (
           <g>
             <circle cx={x(peak)} cy={y(series[0].values[peak])} r="4" fill={series[0].color} stroke="var(--bg)" strokeWidth="2" />
@@ -198,7 +199,8 @@ export function AreaChart({ labels, series, height = 230, format = (n: number) =
 }
 
 function DrawnArea({ d, color, gradient, bottom, left, right }: { d: string; color: string; gradient: string; bottom: number; left: number; right: number }) {
-  const { line, area } = useDraw([d])
+  // Draw in once when mounted (the parent remounts it when the data changes).
+  const { line, area } = useDraw([])
   if (!d) return null
   return (
     <>

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { CalendarDays, Check, ChevronsUpDown, KeyRound, LogOut, Menu, Palette, Search, UserRound, X, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Check, ChevronsLeft, ChevronsRight, ChevronsUpDown, KeyRound, LogOut, Menu, Palette, PanelLeftClose, PanelLeftOpen, Search, UserRound, X, type LucideIcon } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useTheme, THEMES } from '../lib/theme'
 import { gsap, prefersReducedMotion } from '../lib/motion'
@@ -22,6 +22,15 @@ export interface NavItem<T extends string> {
 }
 
 export const RANGES = [7, 14, 30] as const
+
+/** Desktop sidebar: full, a slim icon rail, or hidden. Remembered per browser. */
+export type SidebarMode = 'expanded' | 'collapsed' | 'hidden'
+const SIDEBAR_KEY = 'je-sidebar'
+const readSidebar = (): SidebarMode => {
+  const v = localStorage.getItem(SIDEBAR_KEY)
+  return v === 'collapsed' || v === 'hidden' ? v : 'expanded'
+}
+const PAD: Record<SidebarMode, string> = { expanded: 'lg:pl-[276px]', collapsed: 'lg:pl-[104px]', hidden: 'lg:pl-6' }
 export type Range = (typeof RANGES)[number]
 
 /**
@@ -46,6 +55,19 @@ export default function AppShell<T extends string>({
   notifications?: boolean
 }) {
   const [drawer, setDrawer] = useState(false)
+  const [sidebar, setSidebarState] = useState<SidebarMode>(readSidebar)
+  const setSidebar = (m: SidebarMode) => { setSidebarState(m); localStorage.setItem(SIDEBAR_KEY, m) }
+  // Ctrl/⌘+B: switch between full and slim (shows it again if hidden).
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault()
+        setSidebarState((m) => { const next = m === 'expanded' ? 'collapsed' : 'expanded'; localStorage.setItem(SIDEBAR_KEY, next); return next })
+      }
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [])
   // Brand intro on entering the app; the page mounts as the intro exits, so it rises in behind the logo.
   const [intro, setIntro] = useState(shouldPlayIntro)
   const [contentReady, setContentReady] = useState(() => !intro)
@@ -86,8 +108,17 @@ export default function AppShell<T extends string>({
     <div className="relative min-h-screen">
       <GlowBackground spot={spot} />
 
-      <aside className="fixed top-3.5 bottom-3.5 left-3.5 z-40 hidden w-[248px] lg:block">
-        <Sidebar nav={nav} active={active} onNavigate={go} workspace={workspace} onSearch={onSearch} />
+      <aside
+        inert={sidebar === 'hidden'}
+        aria-hidden={sidebar === 'hidden' || undefined}
+        className={`fixed top-3.5 bottom-3.5 left-3.5 z-40 hidden transition-[width,transform,opacity] duration-500 ease-[cubic-bezier(.16,1,.3,1)] lg:block ${
+          sidebar === 'collapsed' ? 'w-[76px]' : 'w-[248px]'} ${sidebar === 'hidden' ? 'pointer-events-none -translate-x-[115%] opacity-0' : ''}`}
+      >
+        <Sidebar nav={nav} active={active} onNavigate={go} workspace={workspace} onSearch={onSearch}
+          collapsed={sidebar === 'collapsed'}
+          onCollapse={() => setSidebar('collapsed')}
+          onExpand={() => setSidebar('expanded')}
+          onHide={() => setSidebar('hidden')} />
       </aside>
 
       {drawer && (
@@ -99,12 +130,18 @@ export default function AppShell<T extends string>({
         </div>
       )}
 
-      <div className="relative z-10 lg:pl-[276px]">
+      <div className={`relative z-10 transition-[padding] duration-500 ease-[cubic-bezier(.16,1,.3,1)] ${PAD[sidebar]}`}>
         <header className="sticky top-0 z-30 px-4 pt-3.5 sm:px-6 lg:pr-6 lg:pl-0">
           <div className="flex min-h-[64px] items-center gap-3">
             <button onClick={() => setDrawer(true)} className="glass flex h-10 w-10 items-center justify-center lg:hidden" aria-label="Open menu">
               <Menu className="h-5 w-5 text-slate-700" />
             </button>
+            {sidebar === 'hidden' && (
+              <button onClick={() => setSidebar('expanded')} className="glass animate-pop-in hidden h-10 w-10 items-center justify-center text-slate-500 hover:text-slate-900 lg:flex"
+                aria-label="Show sidebar" title="Show sidebar (Ctrl+B)">
+                <PanelLeftOpen className="h-[18px] w-[18px]" />
+              </button>
+            )}
             <div ref={titleRef} className="min-w-0 flex-1">
               <h1 className="truncate text-[19px] font-semibold tracking-tight text-slate-900 sm:text-[26px]">{title}</h1>
               {subtitle && <p className="truncate text-[13px] text-slate-400">{subtitle}</p>}
@@ -126,13 +163,18 @@ export default function AppShell<T extends string>({
   )
 }
 
-function Sidebar<T extends string>({ nav, active, onNavigate, workspace, onSearch, onClose }: {
+function Sidebar<T extends string>({ nav, active, onNavigate, workspace, onSearch, onClose, collapsed = false, onCollapse, onExpand, onHide }: {
   nav: NavItem<T>[]
   active: T
   onNavigate: (id: T) => void
   workspace: string
   onSearch?: (q: string) => void
   onClose?: () => void
+  /** Slim icon rail (desktop). */
+  collapsed?: boolean
+  onCollapse?: () => void
+  onExpand?: () => void
+  onHide?: () => void
 }) {
   const { role } = useAuth()
   const [q, setQ] = useState('')
@@ -146,11 +188,14 @@ function Sidebar<T extends string>({ nav, active, onNavigate, workspace, onSearc
   useEffect(() => {
     if (!onSearch) return
     const key = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus() }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        if (collapsed) { onExpand?.(); setTimeout(() => searchRef.current?.focus(), 350) } else searchRef.current?.focus()
+      }
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
-  }, [onSearch])
+  }, [onSearch, collapsed, onExpand])
 
   // The glowing pill slides to the active link.
   useLayoutEffect(() => {
@@ -160,10 +205,17 @@ function Sidebar<T extends string>({ nav, active, onNavigate, workspace, onSearc
     const to = { y: btn.offsetTop, height: btn.offsetHeight, opacity: 1 }
     if (!placed.current || prefersReducedMotion()) { gsap.set(pill, to); placed.current = true }
     else gsap.to(pill, { ...to, duration: 0.5, ease: 'power3.inOut' })
-  }, [active, nav.length])
+  }, [active, nav.length, collapsed])
 
   return (
-    <div className="glass flex h-full flex-col !rounded-[22px] p-3">
+    <div className={`glass flex h-full flex-col overflow-hidden !rounded-[22px] whitespace-nowrap ${collapsed ? 'px-2 py-3' : 'p-3'}`}>
+      {collapsed ? (
+        <div className="flex flex-col items-center gap-1 pt-1.5 pb-3">
+          <span data-logo-target className="mb-2 inline-flex"><JEMonogram sizePx={34} /></span>
+          <RailButton icon={ChevronsRight} label="Expand sidebar (Ctrl+B)" onClick={onExpand} />
+          <RailButton icon={PanelLeftClose} label="Hide sidebar" onClick={onHide} />
+        </div>
+      ) : (
       <div className="flex items-center gap-2.5 px-2 pt-1.5 pb-4">
         <span data-logo-target className="inline-flex"><JEMonogram sizePx={34} /></span>
         <div className="min-w-0 flex-1 leading-tight">
@@ -174,9 +226,21 @@ function Sidebar<T extends string>({ nav, active, onNavigate, workspace, onSearc
           <p className="truncate text-xs text-slate-400">{workspace}</p>
         </div>
         {onClose && <button onClick={onClose} className="btn-ghost p-1.5" aria-label="Close menu"><X className="h-5 w-5" /></button>}
+        {onCollapse && (
+          <div className="-mr-1 flex">
+            <RailButton icon={ChevronsLeft} label="Shrink sidebar (Ctrl+B)" onClick={onCollapse} />
+            <RailButton icon={PanelLeftClose} label="Hide sidebar" onClick={onHide} />
+          </div>
+        )}
       </div>
+      )}
 
-      {onSearch && (
+      {onSearch && collapsed && (
+        <div className="mb-3 flex justify-center">
+          <RailButton icon={Search} label="Search orders (Ctrl+K)" onClick={() => { onExpand?.(); setTimeout(() => searchRef.current?.focus(), 350) }} />
+        </div>
+      )}
+      {onSearch && !collapsed && (
         <form className="relative mb-4 px-1" onSubmit={(e) => { e.preventDefault(); if (q.trim()) { onSearch(q.trim()); setQ('') } }}>
           <Search className="pointer-events-none absolute top-1/2 left-4 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search orders" aria-label="Search orders"
@@ -193,7 +257,9 @@ function Sidebar<T extends string>({ nav, active, onNavigate, workspace, onSearc
           }} />
         {sections.map((section) => (
           <div key={section} className="mb-4">
-            {section && <p className="mb-1.5 px-3 text-[10.5px] font-semibold tracking-[.12em] text-slate-400 uppercase">{section}</p>}
+            {section && (collapsed
+              ? <div className="mx-2 mb-2 border-t border-white/10" aria-hidden="true" />
+              : <p className="mb-1.5 px-3 text-[10.5px] font-semibold tracking-[.12em] text-slate-400 uppercase">{section}</p>)}
             <ul className="space-y-0.5">
               {nav.filter((n) => (n.section ?? '') === section).map(({ id, label, icon: Icon, badge }) => {
                 const isActive = id === active
@@ -203,11 +269,15 @@ function Sidebar<T extends string>({ nav, active, onNavigate, workspace, onSearc
                       data-nav={id}
                       onClick={() => onNavigate(id)}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`relative z-10 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] font-medium transition-colors duration-200 ${isActive ? 'text-slate-900' : 'text-slate-500 hover:bg-white/[.04] hover:text-slate-800'}`}
+                      title={collapsed ? (badge ? `${label} (${badge})` : label) : undefined}
+                      className={`relative z-10 flex w-full items-center rounded-xl py-2.5 text-[14px] font-medium transition-colors duration-200 ${collapsed ? 'justify-center px-0' : 'gap-3 px-3'} ${isActive ? 'text-slate-900' : 'text-slate-500 hover:bg-white/[.04] hover:text-slate-800'}`}
                     >
-                      <Icon className={`h-[18px] w-[18px] transition-colors ${isActive ? 'text-blue-300' : ''}`} />
-                      <span className="flex-1 text-left">{label}</span>
-                      {!!badge && (
+                      <Icon className={`h-[18px] w-[18px] shrink-0 transition-colors ${isActive ? 'text-blue-300' : ''}`} />
+                      <span className={collapsed ? 'sr-only' : 'flex-1 text-left'}>{label}</span>
+                      {!!badge && collapsed && (
+                        <span className="absolute top-1.5 right-3 h-2 w-2 rounded-full ring-2 ring-[#0b0e22]" style={{ background: 'var(--accent-3)', boxShadow: '0 0 8px var(--accent-3)' }} aria-label={`${badge} new`} />
+                      )}
+                      {!!badge && !collapsed && (
                         <span className="rounded-full px-1.5 py-0.5 text-[10px] font-bold text-white tabular" style={{ background: 'var(--accent-3)', boxShadow: '0 0 12px color-mix(in srgb, var(--accent-3) 60%, transparent)' }}>
                           {badge > 99 ? '99+' : badge}
                         </span>
@@ -222,8 +292,17 @@ function Sidebar<T extends string>({ nav, active, onNavigate, workspace, onSearc
       </div>
 
       {onClose && <ThemeRow />}
-      <UserMenu />
+      <UserMenu rail={collapsed} />
     </div>
+  )
+}
+
+function RailButton({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string; onClick?: () => void }) {
+  return (
+    <button onClick={onClick} aria-label={label} title={label}
+      className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-white/[.07] hover:text-slate-900">
+      <Icon className="h-4 w-4" />
+    </button>
   )
 }
 
@@ -245,7 +324,7 @@ function ThemeRow() {
 }
 
 /** Account menu: the user card in the sidebar, or just the avatar in the top bar. */
-function UserMenu({ compact = false }: { compact?: boolean }) {
+function UserMenu({ compact = false, rail = false }: { compact?: boolean; rail?: boolean }) {
   const { username, fullName, role, logout } = useAuth()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -262,7 +341,7 @@ function UserMenu({ compact = false }: { compact?: boolean }) {
   }, [open])
 
   const menu = open && (
-    <div role="menu" className={`animate-pop-in absolute z-50 w-56 overflow-hidden rounded-2xl border border-white/10 py-1 shadow-2xl ${compact ? 'top-full right-0 mt-2' : 'right-0 bottom-full left-0 mb-2'}`}
+    <div role="menu" className={`animate-pop-in absolute z-50 w-56 overflow-hidden rounded-2xl border border-white/10 py-1 shadow-2xl ${compact ? 'top-full right-0 mt-2' : rail ? 'bottom-full left-0 mb-2' : 'right-0 bottom-full left-0 mb-2'}`}
       style={{ background: 'var(--surface)', backdropFilter: 'blur(20px)' }}>
       <div className="border-b border-white/5 px-4 py-2.5">
         <p className="truncate text-sm font-semibold text-slate-900">{fullName}</p>
@@ -283,7 +362,13 @@ function UserMenu({ compact = false }: { compact?: boolean }) {
   return (
     <div ref={ref} className="relative">
       {menu}
-      {compact ? (
+      {rail ? (
+        <button onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label="Account menu" title={fullName ?? undefined}
+          className="relative mx-auto mt-2 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/[.06] bg-white/[.04] transition hover:bg-white/[.07]">
+          <Avatar name={fullName ?? '?'} size="md" />
+          <span className="live-dot absolute right-1.5 bottom-1.5 h-2 w-2 rounded-full ring-2 ring-[#0b0e22]" style={{ background: 'var(--pos)' }} />
+        </button>
+      ) : compact ? (
         <button onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label="Account menu"
           className="flex h-10 w-10 items-center justify-center rounded-full ring-2 ring-white/10 transition hover:ring-white/25">
           <Avatar name={fullName ?? '?'} size="md" />
