@@ -218,16 +218,21 @@ function Sidebar<T extends string>({ nav, active, onNavigate, workspace, onSearc
       ) : (
       <div className="flex items-center gap-2.5 px-2 pt-1.5 pb-4">
         <span data-logo-target className="inline-flex"><JEMonogram sizePx={34} /></span>
+        {/* Second line: the company name (full width, truncated with a tooltip). The role is on the user card below;
+            the super admin, who has no company, gets the role as a label instead. Nothing can run into the buttons. */}
         <div className="min-w-0 flex-1 leading-tight">
-          <p className="flex items-center gap-1.5 text-[15px] font-bold tracking-tight text-slate-900">
-            JE Track
-            {role && <span className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-blue-300" style={{ background: 'color-mix(in srgb, var(--accent) 18%, transparent)' }}>{ROLE_META[role].label}</span>}
-          </p>
-          <p className="truncate text-xs text-slate-400">{workspace}</p>
+          <p className="truncate text-[15px] font-bold tracking-tight text-slate-900">JE Track</p>
+          {role === 'SUPER_ADMIN' ? (
+            <span className="mt-1 inline-block rounded-md px-1.5 py-px text-[10px] font-semibold text-blue-300" style={{ background: 'color-mix(in srgb, var(--accent) 18%, transparent)' }}>
+              {ROLE_META[role].label}
+            </span>
+          ) : (
+            <p className="mt-0.5 truncate text-xs text-slate-400" title={workspace}>{workspace}</p>
+          )}
         </div>
         {onClose && <button onClick={onClose} className="btn-ghost p-1.5" aria-label="Close menu"><X className="h-5 w-5" /></button>}
         {onCollapse && (
-          <div className="-mr-1 flex">
+          <div className="-mr-1 flex shrink-0">
             <RailButton icon={ChevronsLeft} label="Shrink sidebar (Ctrl+B)" onClick={onCollapse} />
             <RailButton icon={PanelLeftClose} label="Hide sidebar" onClick={onHide} />
           </div>
