@@ -16,6 +16,7 @@ import { timeAgo } from '../lib/format'
 import { useToast } from '../components/Toast'
 import AppShell, { type NavItem } from '../components/AppShell'
 import BentoStage, { type PanelSpec } from '../components/BentoStage'
+import { Switch } from '../design'
 import { PanelHeader, ProgressRows, StatPanel } from '../components/glass/charts'
 import { STATUS_COLOR } from './org/overviewPanels'
 import { useSearchParams } from 'react-router-dom'
@@ -235,20 +236,6 @@ function SettingsModal({ org, onClose, onSaved }: { org: Organization; onClose: 
   )
 }
 
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      onClick={(e) => { e.preventDefault(); onChange(!checked) }}
-      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 ${checked ? 'bg-blue-600' : 'bg-slate-300'}`}
-    >
-      <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ease-[cubic-bezier(.2,.9,.3,1.2)] ${checked ? 'translate-x-[22px]' : 'translate-x-0.5'}`} />
-    </button>
-  )
-}
 
 function OrgsTab({
   orgs, loading, error, onCreate, onEdit, onPeople, onSettings, onDelete,

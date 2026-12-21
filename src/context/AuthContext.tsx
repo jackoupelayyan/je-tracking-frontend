@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { getMe, login as apiLogin, type Feature, type Role } from '../api/client'
+import { resetIntro } from '../components/IntroSplash'
 
 interface Session {
   token: string
@@ -53,6 +54,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const logout = useCallback(() => {
     KEYS.forEach((k) => localStorage.removeItem(k))
+    resetIntro()
     // Drop cached data so the next account to sign in on this tab never sees the previous one's orders.
     queryClient.clear()
     setSession(null)
@@ -76,6 +78,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } catch { /* refreshed again later */ }
     setExpiredNotice(false)
     queryClient.clear()
+    resetIntro() // play the brand intro on entering the app
     setSession(s)
     return s
   }
